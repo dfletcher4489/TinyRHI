@@ -346,6 +346,7 @@ struct AttachmentGraph;
 
 #define MAX_ATTACHMENT_GRAPHS 4
 #define MAX_RENDER_PASS_DESCRIPTIONS 8
+#define MAX_RENDER_SUBPASSES 8
 #define MAX_GRAPH_RENDER_PASSES 4
 #define MAX_GRAPH_RESOURCES 12
 #define MAX_SAMPLE_COUNT_LEVEL 4
@@ -354,14 +355,19 @@ struct AttachmentGraph;
 #define RENDERPASSFLAGSISSEPARATERENDERPASS 0x1
 #define RENDERPASSFLAGSISSEPARATESUBPASS 0x2
 
-struct AttachmentRenderPass
+struct AttachmentRenderSubPass
 {
-	int renderPassFlags;
 	int attachmentCount;
 	int resolveCount;
 	int depthStencilCount;
 	int colorCount;
 	AttachmentDescription descs[MAX_RENDER_PASS_DESCRIPTIONS];
+};
+
+struct AttachmentRenderPass
+{
+	int subPassesCount;
+	AttachmentRenderSubPass subPasses[MAX_RENDER_SUBPASSES];
 };
 
 struct AttachmentGraph

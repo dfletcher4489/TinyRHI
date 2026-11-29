@@ -2224,6 +2224,7 @@ int CreateAttachmentGraphFromFile(StringView filename, AttachmentGraphsDescripto
 	int attachmentCounter = 0;
 	int resourceCounter = 0;
 	int holderCounter = 0;
+	int subPassCounter = 0;
 
 	int depthStencilCount = 0;
 	int colorCount = 0;
@@ -2236,6 +2237,7 @@ int CreateAttachmentGraphFromFile(StringView filename, AttachmentGraphsDescripto
 
 	AttachmentGraph* currentGraph = &graph->graphs[0];
 	AttachmentRenderPass* currentHolder = &currentGraph->holders[0];
+	AttachmentRenderSubPass* currentSubPass = &currentHolder->subPasses[0];
 
 	int perGraphResourceMask[MAX_GRAPH_RESOURCES] = {};
 
@@ -2264,39 +2266,39 @@ int CreateAttachmentGraphFromFile(StringView filename, AttachmentGraphsDescripto
 			{
 			case hash("Pass"):
 				currentHolder = &currentGraph->holders[holderCounter++];
-				currentHolder->renderPassFlags |= RENDERPASSFLAGSISSEPARATERENDERPASS;
+				currentHolder->subPassesCount = 0;
+				break;
+			case hash("SubPass"):
+				currentSubPass = &currentHolder->subPasses[subPassCounter++];
+				currentHolder->subPassesCount += 1;
 				break;
 			case hash("ColorAttachment"):
-				stride = HandleAttachment(dataStart, dataSize, curr, ImageUsageFlagBits::COLOR_ATTACHMENT, &currentHolder->descs[attachmentCounter], outputLogger);
-				
-				perGraphResourceMask[currentHolder->descs[attachmentCounter].resourceIndex] = 1;
-				
+				stride = HandleAttachment(dataStart, dataSize, curr, ImageUsageFlagBits::COLOR_ATTACHMENT, &currentSubPass->descs[attachmentCounter], outputLogger);
+				perGraphResourceMask[currentSubPass->descs[attachmentCounter].resourceIndex] = 1;
 				attachmentCounter++;
 				colorCount++;
-
-				
 				break;
 			case hash("DepthAttachment"):
-				stride = HandleAttachment(dataStart, dataSize, curr, ImageUsageFlagBits::DEPTH_ATTACHMENT, &currentHolder->descs[attachmentCounter], outputLogger);
-				perGraphResourceMask[currentHolder->descs[attachmentCounter].resourceIndex] = 1;
+				stride = HandleAttachment(dataStart, dataSize, curr, ImageUsageFlagBits::DEPTH_ATTACHMENT, &currentSubPass->descs[attachmentCounter], outputLogger);
+				perGraphResourceMask[currentSubPass->descs[attachmentCounter].resourceIndex] = 1;
 				attachmentCounter++;
 				depthStencilCount++;
 				break;
 			case hash("ResolveAttachment"):
-				stride = HandleAttachment(dataStart, dataSize, curr, ImageUsageFlagBits::RESOLVE_ATTACHMENT, &currentHolder->descs[attachmentCounter], outputLogger);
-				perGraphResourceMask[currentHolder->descs[attachmentCounter].resourceIndex] = 1;
+				stride = HandleAttachment(dataStart, dataSize, curr, ImageUsageFlagBits::RESOLVE_ATTACHMENT, &currentSubPass->descs[attachmentCounter], outputLogger);
+				perGraphResourceMask[currentSubPass->descs[attachmentCounter].resourceIndex] = 1;
 				attachmentCounter++;
 				resolveCount++;
 				break;
 			case hash("StencilAttachment"):
-				stride = HandleAttachment(dataStart, dataSize, curr, ImageUsageFlagBits::STENCIL_ATTACHMENT, &currentHolder->descs[attachmentCounter], outputLogger);
-				perGraphResourceMask[currentHolder->descs[attachmentCounter].resourceIndex] = 1;
+				stride = HandleAttachment(dataStart, dataSize, curr, ImageUsageFlagBits::STENCIL_ATTACHMENT, &currentSubPass->descs[attachmentCounter], outputLogger);
+				perGraphResourceMask[currentSubPass->descs[attachmentCounter].resourceIndex] = 1;
 				attachmentCounter++;
 				depthStencilCount++;
 				break;
 			case hash("DepthStencilAttachment"):
-				stride = HandleAttachment(dataStart, dataSize, curr, ImageUsageFlagBits::DEPTH_ATTACHMENT | ImageUsageFlagBits::STENCIL_ATTACHMENT, &currentHolder->descs[attachmentCounter], outputLogger);
-				perGraphResourceMask[currentHolder->descs[attachmentCounter].resourceIndex] = 1;
+				stride = HandleAttachment(dataStart, dataSize, curr, ImageUsageFlagBits::DEPTH_ATTACHMENT | ImageUsageFlagBits::STENCIL_ATTACHMENT, &currentSubPass->descs[attachmentCounter], outputLogger);
+				perGraphResourceMask[currentSubPass->descs[attachmentCounter].resourceIndex] = 1;
 				attachmentCounter++;
 				depthStencilCount++;
 				break;
@@ -2319,19 +2321,25 @@ int CreateAttachmentGraphFromFile(StringView filename, AttachmentGraphsDescripto
 			{
 			case hash("Pass"):
 			{
-				if (currentHolder)
+				subPassCounter = 0;
+				currentHolder = nullptr;
+				break;
+			}
+			case hash("SubPass"):
+			{
+				if (currentSubPass)
 				{
-					currentHolder->attachmentCount = attachmentCounter;
-					currentHolder->colorCount = colorCount;
-					currentHolder->depthStencilCount = depthStencilCount;
-					currentHolder->resolveCount = resolveCount;
+					currentSubPass->attachmentCount = attachmentCounter;
+					currentSubPass->colorCount = colorCount;
+					currentSubPass->depthStencilCount = depthStencilCount;
+					currentSubPass->resolveCount = resolveCount;
 				}
 
 				attachmentCounter = 0;
 				depthStencilCount = 0;
 				colorCount = 0;
 				resolveCount = 0;
-				currentHolder = nullptr;
+				currentSubPass = nullptr;
 				break;
 			}
 			case hash("AttachmentGraph"):

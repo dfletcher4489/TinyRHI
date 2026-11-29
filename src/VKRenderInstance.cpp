@@ -1370,81 +1370,97 @@ int RenderInstance::CreateRenderPass(AttachmentGraphInstance* graphInstance)
 	{
 		AttachmentRenderPass* currentPassDesc = &graph->holders[b];
 
-		int attachmentCount = currentPassDesc->attachmentCount;
+		int totalAttachmentCount = 0;
 
-		VKRenderPassBuilder rpb = dev->CreateRenderPassBuilder(attachmentCount, 1, 1);
+		for (int a = 0; a < currentPassDesc->subPassesCount; a++)
+		{
+			totalAttachmentCount += currentPassDesc->subPasses[a].attachmentCount;
+		}
+
+		VKRenderPassBuilder rpb = dev->CreateRenderPassBuilder(totalAttachmentCount, 1, 1);
 
 		uint32_t currResolve = 0, currColor = 0, currDepthStencil = 0;
 
 		AttachmentRenderPassInstance* rpInst = &graphInstance->passes[b];
 
-		AttachmentInstance* currentPassInstance = rpInst->attachInst;
-
 		int sampLo = 1;
 
-		uint32_t* remappedIndices = (uint32_t*)cacheAllocator->CAllocate(sizeof(uint32_t) * attachmentCount);
+		uint32_t* remappedIndices = (uint32_t*)cacheAllocator->CAllocate(sizeof(uint32_t) * totalAttachmentCount);
 
-		for (int c = 0; c < attachmentCount; c++)
+		int attachmentOffset = 0;
+
+		for (int a = 0; a < currentPassDesc->subPassesCount; a++)
 		{
-			AttachmentDescription* desc = &currentPassDesc->descs[c];
+			AttachmentRenderSubPass* currentSubPass = &currentPassDesc->subPasses[a];
 
-			AttachmentResource* resDesc = &graph->descriptor->resources[desc->resourceIndex];
+			AttachmentInstance* currentPassInstance = rpInst->attachInst[a];
+			
+			int attachmentCount = currentSubPass->attachmentCount;
 
-			VkFormat attachFormat = API::ConvertImageFormatToVulkanFormat(resources[desc->resourceIndex].format);
-
-			VkSampleCountFlags vkSampleCountLo = (resDesc->msaa ? VK_SAMPLE_COUNT_2_BIT : VK_SAMPLE_COUNT_1_BIT);
-
-			sampLo = RENDER_MAX((int)vkSampleCountLo, sampLo);
-
-			AttachmentResourceInstance* currResource = &graphInstance->graphResourceInstances[desc->resourceIndex];
-
-			VkImageLayout referenceLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-
-			switch (desc->attachType)
+			for (int c = 0; c < attachmentCount; c++)
 			{
-			case ImageUsageFlagBits::COLOR_ATTACHMENT:
-				remappedIndices[c] = currColor++;
-				referenceLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-				break;
-			case ImageUsageFlagBits::RESOLVE_ATTACHMENT:
-				remappedIndices[c] = (currentPassDesc->colorCount + currentPassDesc->depthStencilCount) + currResolve++;
-				referenceLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-				break;
-			case ImageUsageFlagBits::DEPTH_ATTACHMENT:
-			case ImageUsageFlagBits::STENCIL_ATTACHMENT:
-			case ImageUsageFlagBits::DEPTH_ATTACHMENT | ImageUsageFlagBits::STENCIL_ATTACHMENT:
-				remappedIndices[c] = (currentPassDesc->colorCount) + currDepthStencil++;
-				referenceLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-				break;
+				AttachmentDescription* desc = &currentSubPass->descs[c];
+
+				AttachmentResource* resDesc = &graph->descriptor->resources[desc->resourceIndex];
+
+				VkFormat attachFormat = API::ConvertImageFormatToVulkanFormat(resources[desc->resourceIndex].format);
+
+				VkSampleCountFlags vkSampleCountLo = (resDesc->msaa ? VK_SAMPLE_COUNT_2_BIT : VK_SAMPLE_COUNT_1_BIT);
+
+				sampLo = RENDER_MAX((int)vkSampleCountLo, sampLo);
+
+				AttachmentResourceInstance* currResource = &graphInstance->graphResourceInstances[desc->resourceIndex];
+
+				VkImageLayout referenceLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+
+				switch (desc->attachType)
+				{
+				case ImageUsageFlagBits::COLOR_ATTACHMENT:
+					remappedIndices[c] = currColor++;
+					referenceLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+					break;
+				case ImageUsageFlagBits::RESOLVE_ATTACHMENT:
+					remappedIndices[c] = (currentSubPass->colorCount + currentSubPass->depthStencilCount) + currResolve++;
+					referenceLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+					break;
+				case ImageUsageFlagBits::DEPTH_ATTACHMENT:
+				case ImageUsageFlagBits::STENCIL_ATTACHMENT:
+				case ImageUsageFlagBits::DEPTH_ATTACHMENT | ImageUsageFlagBits::STENCIL_ATTACHMENT:
+					remappedIndices[c] = (currentSubPass->colorCount) + currDepthStencil++;
+					referenceLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+					break;
+				}
+
+				VkAttachmentLoadOp dsvrtvLoad = API::ConvertAttachLoadOpToVulkanLoadOp(desc->loadOp);
+				VkAttachmentLoadOp stencilLoad = dsvrtvLoad;
+
+				VkAttachmentStoreOp dsvrtvStore = API::ConvertAttachStoreOpToVulkanStoreOp(desc->storeOp);
+				VkAttachmentStoreOp stencilStore = dsvrtvStore;
+
+				VkImageLayout srcLayout = API::ConvertImageLayoutToVulkanImageLayout(desc->srcLayout),
+					dstLayout = API::ConvertImageLayoutToVulkanImageLayout(desc->dstLayout);
+
+				rpb.CreateAttachment(
+					referenceLayout,
+					attachFormat, (VkSampleCountFlagBits)vkSampleCountLo,
+					dsvrtvLoad, dsvrtvStore,
+					stencilLoad, stencilStore,
+					srcLayout, dstLayout, attachmentOffset + remappedIndices[c], attachmentOffset + remappedIndices[c]
+				);
+
+				currentPassInstance[remappedIndices[c]].descLayout = desc;
+				currentPassInstance[remappedIndices[c]].attachmentResource = desc->resourceIndex;
 			}
 
-			VkAttachmentLoadOp dsvrtvLoad = API::ConvertAttachLoadOpToVulkanLoadOp(desc->loadOp);
-			VkAttachmentLoadOp stencilLoad = dsvrtvLoad;
+			rpb.CreateSubPassDescription(VK_PIPELINE_BIND_POINT_GRAPHICS, currentSubPass->colorCount, currentSubPass->resolveCount, currentSubPass->depthStencilCount);
 
-			VkAttachmentStoreOp dsvrtvStore = API::ConvertAttachStoreOpToVulkanStoreOp(desc->storeOp);
-			VkAttachmentStoreOp stencilStore = dsvrtvStore;
+			rpb.CreateSubPassDependency(a == 0 ? VK_SUBPASS_EXTERNAL : a - 1, a,
+				VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, 0,
+				VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
+				VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
 
-			VkImageLayout srcLayout = API::ConvertImageLayoutToVulkanImageLayout(desc->srcLayout),
-				dstLayout = API::ConvertImageLayoutToVulkanImageLayout(desc->dstLayout);
-
-			rpb.CreateAttachment(
-				referenceLayout,
-				attachFormat, (VkSampleCountFlagBits)vkSampleCountLo,
-				dsvrtvLoad, dsvrtvStore,
-				stencilLoad, stencilStore,
-				srcLayout, dstLayout, remappedIndices[c], remappedIndices[c]
-			);
-
-			currentPassInstance[remappedIndices[c]].descLayout = desc;
-			currentPassInstance[remappedIndices[c]].attachmentResource = desc->resourceIndex;
+			attachmentOffset += attachmentCount;
 		}
-
-		rpb.CreateSubPassDescription(VK_PIPELINE_BIND_POINT_GRAPHICS, currentPassDesc->colorCount, currentPassDesc->resolveCount, currentPassDesc->depthStencilCount);
-
-		rpb.CreateSubPassDependency(VK_SUBPASS_EXTERNAL, 0,
-			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, 0,
-			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
-			VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
 
 		rpb.CreateInfo();
 
@@ -1476,21 +1492,32 @@ int RenderInstance::CreateRenderPass(AttachmentGraphInstance* graphInstance)
 
 			sampLo <<= 1;
 
-			for (int c = 0; c < attachmentCount; c++)
+			int attachmentOffset = 0;
+
+			for (int a = 0; a < currentPassDesc->subPassesCount; a++)
 			{
-				AttachmentDescription* desc = &currentPassDesc->descs[c];
+				AttachmentRenderSubPass* currentSubPass = &currentPassDesc->subPasses[a];
 
-				AttachmentResource* resDesc = &graph->descriptor->resources[desc->resourceIndex];
+				int attachmentCount = currentSubPass->attachmentCount;
 
-				VkSampleCountFlags sampleCount = VK_SAMPLE_COUNT_1_BIT;
-
-				if (resDesc->msaa)
+				for (int c = 0; c < attachmentCount; c++)
 				{
-					sampleCount = sampLo;
+					AttachmentDescription* desc = &currentSubPass->descs[c];
+
+					AttachmentResource* resDesc = &graph->descriptor->resources[desc->resourceIndex];
+
+					VkSampleCountFlags sampleCount = VK_SAMPLE_COUNT_1_BIT;
+
+					if (resDesc->msaa)
+					{
+						sampleCount = sampLo;
+					}
+
+					rpb.SetSampleCount(attachmentOffset + remappedIndices[c], (VkSampleCountFlagBits)sampleCount);
+
 				}
 
-				rpb.SetSampleCount(remappedIndices[c], (VkSampleCountFlagBits)sampleCount);
-
+				attachmentOffset += attachmentCount;
 			}
 
 			renderPassSampleCount++;

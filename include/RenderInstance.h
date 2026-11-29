@@ -142,7 +142,7 @@ struct RenderInstance
 
 	void EndFrame(RenderDeviceIndex deviceSelection, GPUCommandStreamIndex commandStreamIndex);
 
-	int AddPipelineToRPGraphicsQueue(PipelineHandleIndex psoIndex, AttachmentGraphInstanceIndex frameGraphIndex, int renderPass);
+	int AddPipelineToRPGraphicsQueue(PipelineHandleIndex psoIndex, AttachmentGraphInstanceIndex frameGraphIndex, int renderPass, int subPassIndex);
 
 	int AddPipelineToComputeQueue(PipelineQueueIndex queueIndex, PipelineHandleIndex psoIndex);
 
@@ -185,7 +185,7 @@ struct RenderInstance
 
 	void ResetCommandList(GPUCommandStreamIndex commandStreamIndex);
 
-	void CreateGraphicsQueueForAttachments(AttachmentGraphInstanceIndex frameGraphIndex, int renderPassIndex);
+	void CreateGraphicsQueueForAttachments(AttachmentGraphInstanceIndex frameGraphIndex, int renderPassIndex, int subPassIndex);
 
 	PipelineQueueIndex CreateComputeQueue();
 
@@ -286,9 +286,9 @@ struct RenderInstance
 
 	int CreateSwapChainAttachment(AttachmentGraphLayoutIndex graphIndex, int resourceIndex, SwapChainIndex swapChainIndex, DeviceSlabAllocator* imageAllocator, ImageMemoryIndex imageMemoryPoolIndex);
 
-	int BindResourceToAttachmnent(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, int resourceIndex, AttachmentClear clear);
+	int BindResourceToAttachmnent(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, int subPassIndex, int resourceIndex, AttachmentClear clear);
 
-	int CreateFrameBuffer(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, RenderPassType rpType);
+	int CreateFrameBuffer(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, int subPassIndex, RenderPassType rpType);
 
 	void DestroyPhysicalDeviceIndices(RenderPhysicalDeviceIndex handle);
 	void DestroyLogicalDeviceIndices(RenderDeviceIndex handle);

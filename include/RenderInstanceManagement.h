@@ -913,13 +913,13 @@ struct ResourceStatus
 
 struct ComputeQueue
 {
-	PipelineHandleIndex pipelines[127];
+	PipelineHandleIndex pipelines[MAX_QUEUE_ENTRIES];
 	uint32_t queueCount;
 };
 
 struct RenderQueue
 {
-	PipelineHandleIndex pipelines[63];
+	PipelineHandleIndex pipelines[MAX_QUEUE_ENTRIES];
 	uint32_t queueCount;
 };
 
@@ -1109,13 +1109,14 @@ struct AttachmentResourceInstance
 
 struct AttachmentRenderPassInstance
 {
-	AttachmentInstance attachInst[MAX_RENDER_PASS_DESCRIPTIONS];
+	AttachmentInstance attachInst[MAX_RENDER_SUBPASSES][MAX_RENDER_PASS_DESCRIPTIONS];
+	int subPassesCount;
 	int attachInstCount;
 	int maxSampleCount;
 	DriverRenderTargetIndex baseRenderTarget[MAX_SAMPLE_COUNT_LEVEL];
 	OldStyleRenderPassIndex baseRenderPass[MAX_SAMPLE_COUNT_LEVEL];
 	int currentSampleCount;
-	PipelineQueueIndex graphicsOTQIndex;
+	PipelineQueueIndex graphicsOTQIndex[MAX_RENDER_SUBPASSES];
 	RenderPassType rpType;
 };
 

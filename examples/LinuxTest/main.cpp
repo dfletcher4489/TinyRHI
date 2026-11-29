@@ -278,11 +278,11 @@ int InitGraphicsRuntime()
         return -1;
     }
 
-    GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 1, { CLEARDEPTH, {1.0, 0} });
-    GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-    GlobalRenderer::gRenderInstance.CreateFrameBuffer(basicGraphInstance, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
+    GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 0, 1, { CLEARDEPTH, {1.0, 0} });
+    GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+    GlobalRenderer::gRenderInstance.CreateFrameBuffer(basicGraphInstance, 0, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
 
-    GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(basicGraphInstance, 0);
+    GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(basicGraphInstance, 0, 0);
 
     mainCommandStreamIndex = GlobalRenderer::gRenderInstance.CreateGPUCommandStream(10);
 
@@ -983,9 +983,9 @@ int main(int argc, const char** argv)
                 return -1;
             }
 
-            GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 1, { CLEARDEPTH, {1.0, 0} });
-            GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-            GlobalRenderer::gRenderInstance.CreateFrameBuffer(basicGraphInstance, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
+            GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 0, 1, { CLEARDEPTH, {1.0, 0} });
+            GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+            GlobalRenderer::gRenderInstance.CreateFrameBuffer(basicGraphInstance, 0, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
 
             continue;
         }
@@ -998,7 +998,7 @@ int main(int argc, const char** argv)
 
         if (swcImageIndex != (uint32_t)~0)
         {
-            GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(basicPipeline, basicGraphInstance, 0);
+            GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(basicPipeline, basicGraphInstance, 0, 0);
 
             GlobalRenderer::gRenderInstance.DrawScene(mainLogicalDevice, mainCommandStreamIndex, swcImageIndex);
 

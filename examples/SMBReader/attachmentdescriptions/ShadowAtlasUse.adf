@@ -10,29 +10,39 @@
 </AttachmentResource>
 <AttachmentGraph>
 	<Pass>
-		<DepthAttachment resource="1" loadOp="clear" storeOp="store" srcLayout="undefined" dstLayout="shader">
-		</DepthAttachment>
+		<SubPass dstStageAction = "depthWrite">
+			<DepthAttachment resource="1" loadOp="clear" storeOp="store" srcLayout="undefined" dstLayout="shader">
+			</DepthAttachment>
+		</SubPass>
 	</Pass>
 	<Pass>
-		<ColorAttachment resource = "4" loadOp="clear" storeOp="store" srcLayout="undefined" dstLayout="shader">
-		</ColorAttachment>
+		<SubPass dstStageAction = "colorWrite">
+			<ColorAttachment resource = "4" loadOp="clear" storeOp="store" srcLayout="undefined" dstLayout="shader">
+			</ColorAttachment>
+		</SubPass>
 	</Pass>
 	<Pass>
-		<ResolveAttachment resource="0" loadOp="nocare" storeOp="store" srcLayout="undefined" dstLayout="present">
-		</ResolveAttachment>
-		<ColorAttachment resource = "2" loadOp="clear" storeOp="discard" srcLayout="undefined" dstLayout="rtv">
-		</ColorAttachment>
-		<DepthAttachment resource = "3" loadOp="clear" storeOp="discard" srcLayout="undefined" dstLayout="dsv">
-		</DepthAttachment>
+		<SubPass srcIndex = "0" srcStageAction = "depthWrite" dstStageAction = "colorDepthWrite">
+			<ResolveAttachment resource="0" loadOp="nocare" storeOp="store" srcLayout="undefined" dstLayout="present">
+			</ResolveAttachment>
+			<ColorAttachment resource = "2" loadOp="clear" storeOp="discard" srcLayout="undefined" dstLayout="rtv">
+			</ColorAttachment>
+			<DepthAttachment resource = "3" loadOp="clear" storeOp="discard" srcLayout="undefined" dstLayout="dsv">
+			</DepthAttachment>
+		</SubPass>
 	</Pass>
 </AttachmentGraph>
 <AttachmentGraph>
 	<Pass>
-		<DepthAttachment resource="1" loadOp="clear" storeOp="store" srcLayout="undefined" dstLayout="shader">
-		</DepthAttachment>
+		<SubPass dstStageAction = "depthWrite">
+			<DepthAttachment resource="1" loadOp="clear" storeOp="store" srcLayout="undefined" dstLayout="shader">
+			</DepthAttachment>
+		</SubPass>
 	</Pass>
 	<Pass>
-		<ColorAttachment resource="0" loadOp="clear" storeOp="store" srcLayout="undefined" dstLayout="present">
-		</ColorAttachment>
+		<SubPass srcIndex = "0" srcStageAction = "depthWrite" dstStageAction = "colorDepthWrite">
+			<ColorAttachment resource="0" loadOp="clear" storeOp="store" srcLayout="undefined" dstLayout="present">
+			</ColorAttachment>
+		</SubPass>
 	</Pass>
 </AttachmentGraph>

@@ -432,21 +432,24 @@ int RenderInstance::CreateAttachmentGraphsDescriptorResourceDesc(RenderDeviceInd
 
 			for (int g = 0; g < graph->passesCount; g++)
 			{
-				for (int d = 0; d < graph->holders[g].attachmentCount; d++)
+				for (int sp = 0; sp < graph->holders[g].subPassesCount; sp++)
 				{
-					AttachmentDescription* desc = &graph->holders[g].descs[d];
-
-					if (desc->resourceIndex == i)
+					for (int d = 0; d < graph->holders[g].subPasses[sp].attachmentCount; d++)
 					{
-						usage |= desc->attachType;
+						AttachmentDescription* desc = &graph->holders[g].subPasses[sp].descs[d];
 
-						if (desc->dstLayout == ImageLayout::SHADERREADABLE)
+						if (desc->resourceIndex == i)
 						{
-							usage |= ImageUsageFlagBits::SAMPLED;
-						}
-						else
-						{
-							usage |= ImageUsageFlagBits::TRANSIENT_ATTACHMENT;
+							usage |= desc->attachType;
+
+							if (desc->dstLayout == ImageLayout::SHADERREADABLE)
+							{
+								usage |= ImageUsageFlagBits::SAMPLED;
+							}
+							else
+							{
+								usage |= ImageUsageFlagBits::TRANSIENT_ATTACHMENT;
+							}
 						}
 					}
 				}
@@ -479,26 +482,31 @@ AttachmentGraphInstanceIndex RenderInstance::CreateAttachmentGraphInstance(Rende
 	{
 		AttachmentRenderPass* currentPassDesc = &graph->holders[b];
 
-		int attachmentCount = currentPassDesc->attachmentCount;
-
-		totalAttachmentCount += attachmentCount;
-
-		int sampHi = 1;
-
-		for (int c = 0; c < attachmentCount; c++)
+		for (int sp = 0; sp < currentPassDesc->subPassesCount; sp++)
 		{
-			AttachmentDescription* desc = &currentPassDesc->descs[c];
+			AttachmentRenderSubPass* subPass = &currentPassDesc->subPasses[sp];
 
-			AttachmentResource* resDesc = &graph->descriptor->resources[desc->resourceIndex];
+			int attachmentCount = subPass->attachmentCount;
 
-			int sampleCountHi = (resDesc->msaa ? (1 << (rhiDevice->container.relatedPhysDeviceInfo->maxMSAALevels)) : 1);
+			totalAttachmentCount += attachmentCount;
 
-			sampHi = RENDER_MIN(RENDER_MAX(sampleCountHi, sampHi), MAX_SAMPLE_COUNT);
+			int sampHi = 1;
+
+			for (int c = 0; c < attachmentCount; c++)
+			{
+				AttachmentDescription* desc = &subPass->descs[c];
+
+				AttachmentResource* resDesc = &graph->descriptor->resources[desc->resourceIndex];
+
+				int sampleCountHi = (resDesc->msaa ? (1 << (rhiDevice->container.relatedPhysDeviceInfo->maxMSAALevels)) : 1);
+
+				sampHi = RENDER_MIN(RENDER_MAX(sampleCountHi, sampHi), MAX_SAMPLE_COUNT);
+			}
+
+			int renderPassSampleCount = RENDER_MAX(findMSB(sampHi), 1);
+
+			totalRenderTargetsCreated += renderPassSampleCount;
 		}
-
-		int renderPassSampleCount = RENDER_MAX(findMSB(sampHi), 1);
-
-		totalRenderTargetsCreated += renderPassSampleCount;
 	}
 
 	bool renderTargetBaseAddress = mainRenderTargets.DoIHaveNFreeElements(totalRenderTargetsCreated);
@@ -531,32 +539,39 @@ AttachmentGraphInstanceIndex RenderInstance::CreateAttachmentGraphInstance(Rende
 	{
 		AttachmentRenderPass* currentPassDesc = &graph->holders[b];
 
-		int attachmentCount = currentPassDesc->attachmentCount;
+		graphInstance->passes[b].subPassesCount = currentPassDesc->subPassesCount;
 
-		AttachmentRenderPassInstance* rpInst = &graphInstance->passes[b];
-
-		rpInst->attachInstCount = attachmentCount;
-
-		totalAttachmentCount += attachmentCount;
-
-		int sampLo = 1, sampHi = 1;
-
-		for (int c = 0; c < attachmentCount; c++)
+		for (int sp = 0; sp < currentPassDesc->subPassesCount; sp++)
 		{
-			AttachmentDescription* desc = &currentPassDesc->descs[c];
+			AttachmentRenderSubPass* subPass = &currentPassDesc->subPasses[sp];
 
-			AttachmentResource* resDesc = &graph->descriptor->resources[desc->resourceIndex];
+			int attachmentCount = subPass->attachmentCount;
 
-			int sampleCountLo = (resDesc->msaa ? 2 : 1);
+			AttachmentRenderPassInstance* rpInst = &graphInstance->passes[b];
 
-			int sampleCountHi = (resDesc->msaa ? (1 << (rhiDevice->container.relatedPhysDeviceInfo->maxMSAALevels)) : 1);
+			rpInst->attachInstCount = attachmentCount;
 
-			sampHi = RENDER_MIN(RENDER_MAX(sampleCountHi, sampHi), MAX_SAMPLE_COUNT);
+			totalAttachmentCount += attachmentCount;
+
+			int sampLo = 1, sampHi = 1;
+
+			for (int c = 0; c < attachmentCount; c++)
+			{
+				AttachmentDescription* desc = &subPass->descs[c];
+
+				AttachmentResource* resDesc = &graph->descriptor->resources[desc->resourceIndex];
+
+				int sampleCountLo = (resDesc->msaa ? 2 : 1);
+
+				int sampleCountHi = (resDesc->msaa ? (1 << (rhiDevice->container.relatedPhysDeviceInfo->maxMSAALevels)) : 1);
+
+				sampHi = RENDER_MIN(RENDER_MAX(sampleCountHi, sampHi), MAX_SAMPLE_COUNT);
+			}
+
+			int renderPassSampleCount = RENDER_MAX(findMSB(sampHi), 1);
+
+			rpInst->maxSampleCount = renderPassSampleCount;
 		}
-
-		int renderPassSampleCount = RENDER_MAX(findMSB(sampHi), 1);
-
-		rpInst->maxSampleCount = renderPassSampleCount;
 	}
  
 	return attachmentInstanceIndex;
@@ -1007,7 +1022,7 @@ int RenderInstance::CreateSwapChainAttachment(AttachmentGraphLayoutIndex graphIn
 	return success;
 }
 
-int RenderInstance::BindResourceToAttachmnent(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, int resourceIndex, AttachmentClear clear)
+int RenderInstance::BindResourceToAttachmnent(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, int subPassIndex, int resourceIndex, AttachmentClear clear)
 {
 	AttachmentGraphInstance* graphInstance = attachmentGraphsInstances.Get(graphIndex);
 
@@ -1018,7 +1033,7 @@ int RenderInstance::BindResourceToAttachmnent(AttachmentGraphInstanceIndex graph
 
 	AttachmentRenderPassInstance* currentRenderPass = &graphInstance->passes[renderPassIndex];
 
-	AttachmentInstance* attachInsts = currentRenderPass->attachInst;
+	AttachmentInstance* attachInsts = currentRenderPass->attachInst[subPassIndex];
 
 	for (int i = 0; i < currentRenderPass->attachInstCount; i++)
 	{
@@ -1034,7 +1049,7 @@ int RenderInstance::BindResourceToAttachmnent(AttachmentGraphInstanceIndex graph
 	return 0;
 }
 
-int RenderInstance::CreateFrameBuffer(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, RenderPassType rpType)
+int RenderInstance::CreateFrameBuffer(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, int subPassIndex, RenderPassType rpType)
 {
 	AttachmentGraphInstance* graphInstance = attachmentGraphsInstances.Get(graphIndex);
 
@@ -1051,7 +1066,7 @@ int RenderInstance::CreateFrameBuffer(AttachmentGraphInstanceIndex graphIndex, i
 
 	EntryHandle* attachmentViews = (EntryHandle*)cacheAllocator->Allocate(sizeof(EntryHandle) * attachmentCount);
 
-	AttachmentInstance* attachInsts = currentRenderPass->attachInst;
+	AttachmentInstance* attachInsts = currentRenderPass->attachInst[subPassIndex];
 
 	currentRenderPass->rpType = rpType;
 	
@@ -3692,31 +3707,34 @@ void RenderInstance::DrawScene(RenderDeviceIndex deviceSelection, GPUCommandStre
 
 				int sampleLevelForRenderPass = rpInst->currentSampleCount;
 
-				PipelineQueueIndex possibleQueueIndex = rpInst->graphicsOTQIndex;
+				for (int sp = 0; sp < rpInst->subPassesCount; sp++)
+				{
+					PipelineQueueIndex possibleQueueIndex = rpInst->graphicsOTQIndex[sp];
+
+					if (PipelineQueueIndex() != possibleQueueIndex)
+					{
+						RenderQueue* queue = renderTargetQueues.Get(possibleQueueIndex);
+
+						for (uint32_t pipeInst = 0; pipeInst < queue->queueCount; pipeInst++)
+						{
+							PipelineHandleIndex pipelineIndex = queue->pipelines[pipeInst];
+
+							PipelineHandle* handle = pipelineHandles.Get(pipelineIndex);
+
+							GeneratePipelineDescriptorBarriers(&recorder, handle->resourceSets, handle->resourceSetCount, pipelineIndex, rhiDevice->container.currentFrame);
+
+							GenerateDrawBindingsBarriers(&recorder, handle, rhiDevice->container.currentFrame);
+						}
+
+						MakeAndBindDriverAccumulatedBarriers(&recorder);
+					}
+				}
 
 				RenderTargetInfo* rtInfo = mainRenderTargets.Get(rpInst->baseRenderTarget[sampleLevelForRenderPass]);
 
-				AttachmentInstance* instances = rpInst->attachInst;
+				AttachmentInstance* instances = rpInst->attachInst[0];
 
 				uint32_t clearCount = rpInst->attachInstCount;
-
-				if (PipelineQueueIndex() != possibleQueueIndex)
-				{
-					RenderQueue* queue = renderTargetQueues.Get(possibleQueueIndex);
-
-					for (uint32_t pipeInst = 0; pipeInst < queue->queueCount; pipeInst++)
-					{
-						PipelineHandleIndex pipelineIndex = queue->pipelines[pipeInst];
-
-						PipelineHandle* handle = pipelineHandles.Get(pipelineIndex);
-
-						GeneratePipelineDescriptorBarriers(&recorder, handle->resourceSets, handle->resourceSetCount, pipelineIndex, rhiDevice->container.currentFrame);
-
-						GenerateDrawBindingsBarriers(&recorder, handle, rhiDevice->container.currentFrame);
-					}
-
-					MakeAndBindDriverAccumulatedBarriers(&recorder);
-				}
 
 				BeginRenderPassCmd(&recorder, rtInfo->driverRenderTargetInfo, targetSelection, instances, clearCount, cacheAllocator);
 
@@ -3724,154 +3742,159 @@ void RenderInstance::DrawScene(RenderDeviceIndex deviceSelection, GPUCommandStre
 
 				SetScissorCmd(&recorder, rtInfo->driverRenderTargetInfo);
 
-				if (PipelineQueueIndex() != possibleQueueIndex)
+				for (int sp = 0; sp < rpInst->subPassesCount; sp++)
 				{
-					RenderQueue* queue = renderTargetQueues.Get(possibleQueueIndex);
+					PipelineQueueIndex possibleQueueIndex = rpInst->graphicsOTQIndex[sp];
 
-					for (uint32_t pipeInst = 0; pipeInst < queue->queueCount; pipeInst++)
+					if (PipelineQueueIndex() != possibleQueueIndex)
 					{
-						PipelineHandleIndex pipelineIndex = queue->pipelines[pipeInst];
+						RenderQueue* queue = renderTargetQueues.Get(possibleQueueIndex);
 
-						PipelineHandle* handle = pipelineHandles.Get(pipelineIndex);
-
-						GraphPipelineDescription* pipeDesc = graphPipelineDescriptions.Get(handle->pipelineIdentifierGroup);
-
-						PipelineInstanceData* pid = &pipeDesc->instanceData;
-
-						uint32_t pipelineOffset = 0;
-
-						for (int i = 0; i < pid->frameGraphCount; i++)
+						for (uint32_t pipeInst = 0; pipeInst < queue->queueCount; pipeInst++)
 						{
-							if (command->commandIndex.attachmentGraphIndex == pid->frameGraphIndices[i].index)
+							PipelineHandleIndex pipelineIndex = queue->pipelines[pipeInst];
+
+							PipelineHandle* handle = pipelineHandles.Get(pipelineIndex);
+
+							GraphPipelineDescription* pipeDesc = graphPipelineDescriptions.Get(handle->pipelineIdentifierGroup);
+
+							PipelineInstanceData* pid = &pipeDesc->instanceData;
+
+							uint32_t pipelineOffset = 0;
+
+							for (int i = 0; i < pid->frameGraphCount; i++)
 							{
-								pipelineOffset = pid->frameGraphPipelineIndices[i];
-								break;
-							}
-						}
-
-						EntryHandle pipelineTemp = pipeDesc->pipelineIndices[pipelineOffset + sampleLevelForRenderPass];
-
-						BindGraphicsPipelineCmd(&recorder, pipelineTemp);
-
-						for (uint32_t ii = 0; ii < handle->resourceSetCount; ii++)
-						{
-							ShaderResourceManager* descriptorManager = descriptorManagers.Get(handle->resourceSets[ii].descriptorManagerIndex);
-
-							ShaderResourceDescriptorSetInfo* info = descriptorManager->descriptorSetHandles.Get(handle->resourceSets[ii].descriptorSetIndex);
-
-							BindGraphicsDescriptorSetsCmd(&recorder, info->descriptorSetHandles, rhiDevice->container.currentFrame, 1, ii, 0, nullptr);
-						}
-
-						uint32_t vertexCount = handle->vertexCount;
-
-						uint32_t indexCount = handle->indexCount;
-
-						size_t vertexOffset = (size_t)-1, indexOffset = (size_t)-1, indirectBufferBaseOffset = (size_t)-1, indirectCountBufferBaseOffset = (size_t)-1;
-
-						BufferMemoryIndex vertexMemIndex{}, indexMemIndex{}, indirectBufferIndex{}, indirectCountBufferIndex{};
-
-						if (AllocationInstanceIndex() != handle->vertexBufferHandle)
-						{		
-							RenderAllocation* vertexAlloc = allocations.Get(handle->vertexBufferHandle);
-
-							vertexMemIndex = vertexAlloc->memIndex;
-
-							GetAllocationDetails(vertexAlloc, nullptr, &vertexOffset, nullptr, rhiDevice->container.currentFrame);
-
-							BindVertexBufferCmd(&recorder, bufferHandles[vertexMemIndex].bufferHandle, 0, 1, &vertexOffset);
-						}
-
-						if (AllocationInstanceIndex() != handle->indexBufferHandle)
-						{			
-							RenderAllocation* indexAlloc = allocations.Get(handle->indexBufferHandle);
-
-							indexMemIndex = indexAlloc->memIndex;
-
-							GetAllocationDetails(indexAlloc, nullptr, &indexOffset, nullptr, rhiDevice->container.currentFrame);
-
-							BindIndexBufferCmd(&recorder, bufferHandles[indexMemIndex].bufferHandle, indexOffset, handle->indexSize);
-						}
-
-						if (AllocationInstanceIndex() != handle->indirectBufferHandle)
-						{
-							RenderAllocation* indirectBufferAlloc = allocations.Get(handle->indirectBufferHandle);
-
-							GetAllocationDetails(indirectBufferAlloc, nullptr, &indirectBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
-
-							indirectBufferIndex = indirectBufferAlloc->memIndex;
-						}
-
-						if (AllocationInstanceIndex() != handle->indirectCountBufferHandle)
-						{
-							RenderAllocation* indirectCountBufferAlloc = allocations.Get(handle->indirectCountBufferHandle);
-
-							GetAllocationDetails(indirectCountBufferAlloc, nullptr, &indirectCountBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
-
-							indirectCountBufferIndex = indirectCountBufferAlloc->memIndex;
-						}
-
-						for (uint32_t ii = 0, jj = 0, constantBufferPerSet = 0; ii < handle->pushRangeCount && jj < handle->resourceSetCount;)
-						{
-							ShaderResourceManager* descriptorManager = descriptorManagers.Get(handle->resourceSets[ii].descriptorManagerIndex);
-
-							ShaderResourceConstantBuffer* pushArgs = (ShaderResourceConstantBuffer*)descriptorManager->GetConstantBuffer(handle->resourceSets[jj].descriptorSetIndex, constantBufferPerSet++);
-							
-							if (!pushArgs)
-							{
-								jj++;
-								constantBufferPerSet = 0;
-								continue;
-							}
-					
-							PushConstantsCmd(&recorder, pushArgs->offset, pushArgs->size, pushArgs->stage, pushArgs->data);
-
-							ii++;
-						}
-
-						if (AllocationInstanceIndex() != handle->indirectBufferHandle)
-						{
-							if (BufferMemoryIndex() != indexMemIndex)
-							{
-								if (AllocationInstanceIndex() != handle->indirectCountBufferHandle)
+								if (command->commandIndex.attachmentGraphIndex == pid->frameGraphIndices[i].index)
 								{
-									DrawIndexedIndirectCountCmd(&recorder,
-										bufferHandles[indirectBufferIndex].bufferHandle, 
-										bufferHandles[indirectCountBufferIndex].bufferHandle, 
-										indirectBufferBaseOffset, 
-										indirectCountBufferBaseOffset, 
-										handle->indirectDrawCount);
+									pipelineOffset = pid->frameGraphPipelineIndices[i];
+									break;
+								}
+							}
+
+							EntryHandle pipelineTemp = pipeDesc->pipelineIndices[pipelineOffset + sampleLevelForRenderPass];
+
+							BindGraphicsPipelineCmd(&recorder, pipelineTemp);
+
+							for (uint32_t ii = 0; ii < handle->resourceSetCount; ii++)
+							{
+								ShaderResourceManager* descriptorManager = descriptorManagers.Get(handle->resourceSets[ii].descriptorManagerIndex);
+
+								ShaderResourceDescriptorSetInfo* info = descriptorManager->descriptorSetHandles.Get(handle->resourceSets[ii].descriptorSetIndex);
+
+								BindGraphicsDescriptorSetsCmd(&recorder, info->descriptorSetHandles, rhiDevice->container.currentFrame, 1, ii, 0, nullptr);
+							}
+
+							uint32_t vertexCount = handle->vertexCount;
+
+							uint32_t indexCount = handle->indexCount;
+
+							size_t vertexOffset = (size_t)-1, indexOffset = (size_t)-1, indirectBufferBaseOffset = (size_t)-1, indirectCountBufferBaseOffset = (size_t)-1;
+
+							BufferMemoryIndex vertexMemIndex{}, indexMemIndex{}, indirectBufferIndex{}, indirectCountBufferIndex{};
+
+							if (AllocationInstanceIndex() != handle->vertexBufferHandle)
+							{
+								RenderAllocation* vertexAlloc = allocations.Get(handle->vertexBufferHandle);
+
+								vertexMemIndex = vertexAlloc->memIndex;
+
+								GetAllocationDetails(vertexAlloc, nullptr, &vertexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								BindVertexBufferCmd(&recorder, bufferHandles[vertexMemIndex].bufferHandle, 0, 1, &vertexOffset);
+							}
+
+							if (AllocationInstanceIndex() != handle->indexBufferHandle)
+							{
+								RenderAllocation* indexAlloc = allocations.Get(handle->indexBufferHandle);
+
+								indexMemIndex = indexAlloc->memIndex;
+
+								GetAllocationDetails(indexAlloc, nullptr, &indexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								BindIndexBufferCmd(&recorder, bufferHandles[indexMemIndex].bufferHandle, indexOffset, handle->indexSize);
+							}
+
+							if (AllocationInstanceIndex() != handle->indirectBufferHandle)
+							{
+								RenderAllocation* indirectBufferAlloc = allocations.Get(handle->indirectBufferHandle);
+
+								GetAllocationDetails(indirectBufferAlloc, nullptr, &indirectBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								indirectBufferIndex = indirectBufferAlloc->memIndex;
+							}
+
+							if (AllocationInstanceIndex() != handle->indirectCountBufferHandle)
+							{
+								RenderAllocation* indirectCountBufferAlloc = allocations.Get(handle->indirectCountBufferHandle);
+
+								GetAllocationDetails(indirectCountBufferAlloc, nullptr, &indirectCountBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								indirectCountBufferIndex = indirectCountBufferAlloc->memIndex;
+							}
+
+							for (uint32_t ii = 0, jj = 0, constantBufferPerSet = 0; ii < handle->pushRangeCount && jj < handle->resourceSetCount;)
+							{
+								ShaderResourceManager* descriptorManager = descriptorManagers.Get(handle->resourceSets[ii].descriptorManagerIndex);
+
+								ShaderResourceConstantBuffer* pushArgs = (ShaderResourceConstantBuffer*)descriptorManager->GetConstantBuffer(handle->resourceSets[jj].descriptorSetIndex, constantBufferPerSet++);
+
+								if (!pushArgs)
+								{
+									jj++;
+									constantBufferPerSet = 0;
+									continue;
+								}
+
+								PushConstantsCmd(&recorder, pushArgs->offset, pushArgs->size, pushArgs->stage, pushArgs->data);
+
+								ii++;
+							}
+
+							if (AllocationInstanceIndex() != handle->indirectBufferHandle)
+							{
+								if (BufferMemoryIndex() != indexMemIndex)
+								{
+									if (AllocationInstanceIndex() != handle->indirectCountBufferHandle)
+									{
+										DrawIndexedIndirectCountCmd(&recorder,
+											bufferHandles[indirectBufferIndex].bufferHandle,
+											bufferHandles[indirectCountBufferIndex].bufferHandle,
+											indirectBufferBaseOffset,
+											indirectCountBufferBaseOffset,
+											handle->indirectDrawCount);
+									}
+									else
+									{
+										DrawIndexedIndirectCmd(&recorder, bufferHandles[indirectBufferIndex].bufferHandle, handle->indirectDrawCount, indirectBufferBaseOffset);
+									}
 								}
 								else
 								{
-									DrawIndexedIndirectCmd(&recorder, bufferHandles[indirectBufferIndex].bufferHandle, handle->indirectDrawCount, indirectBufferBaseOffset);
+									if (AllocationInstanceIndex() != handle->indirectCountBufferHandle)
+									{
+										DrawIndirectCountCmd(&recorder,
+											bufferHandles[indirectBufferIndex].bufferHandle,
+											bufferHandles[indirectCountBufferIndex].bufferHandle,
+											indirectBufferBaseOffset,
+											indirectCountBufferBaseOffset,
+											handle->indirectDrawCount);
+									}
+									else
+									{
+										DrawIndirectCmd(&recorder, bufferHandles[indirectBufferIndex].bufferHandle, handle->indirectDrawCount, indirectBufferBaseOffset);
+									}
 								}
 							}
 							else
 							{
-								if (AllocationInstanceIndex() != handle->indirectCountBufferHandle)
+								if (BufferMemoryIndex() != indexMemIndex)
 								{
-									DrawIndirectCountCmd(&recorder,
-										bufferHandles[indirectBufferIndex].bufferHandle,
-										bufferHandles[indirectCountBufferIndex].bufferHandle,
-										indirectBufferBaseOffset,
-										indirectCountBufferBaseOffset,
-										handle->indirectDrawCount);
+									DrawIndexedCmd(&recorder, indexCount, handle->instanceCount, 0, 0, 0);
 								}
 								else
 								{
-									DrawIndirectCmd(&recorder, bufferHandles[indirectBufferIndex].bufferHandle, handle->indirectDrawCount, indirectBufferBaseOffset);
+									DrawCmd(&recorder, 0, vertexCount, 0, handle->instanceCount);
 								}
-							}
-						}
-						else
-						{
-							if (BufferMemoryIndex() != indexMemIndex)
-							{
-								DrawIndexedCmd(&recorder, indexCount, handle->instanceCount, 0, 0, 0);
-							}
-							else
-							{
-								DrawCmd(&recorder, 0, vertexCount, 0, handle->instanceCount);
 							}
 						}
 					}
@@ -3940,20 +3963,20 @@ void RenderInstance::ResetCommandList(GPUCommandStreamIndex commandStreamIndex)
 	internalRendererLogger->AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("ResetCommandList: invalid command stream index"));
 }
 
-void RenderInstance::CreateGraphicsQueueForAttachments(AttachmentGraphInstanceIndex frameGraphIndex, int renderPassIndex)
+void RenderInstance::CreateGraphicsQueueForAttachments(AttachmentGraphInstanceIndex frameGraphIndex, int renderPassIndex, int subPassIndex)
 {
 	AttachmentGraphInstance* graphInstance = attachmentGraphsInstances.Get(frameGraphIndex);
 
 	AttachmentRenderPassInstance* passInstance = &graphInstance->passes[renderPassIndex];
 
-	passInstance->graphicsOTQIndex = renderTargetQueues.Allocate();
+	passInstance->graphicsOTQIndex[subPassIndex] = renderTargetQueues.Allocate();
 
-	if (PipelineQueueIndex() != passInstance->graphicsOTQIndex)
+	if (PipelineQueueIndex() != passInstance->graphicsOTQIndex[subPassIndex])
 	{
 		return;
 	}
 
-	CleanInitializeRenderTargetQueue(renderTargetQueues.Get(passInstance->graphicsOTQIndex));
+	CleanInitializeRenderTargetQueue(renderTargetQueues.Get(passInstance->graphicsOTQIndex[subPassIndex]));
 }
 
 PipelineQueueIndex RenderInstance::CreateComputeQueue()
@@ -4130,11 +4153,14 @@ void RenderInstance::EndFrame(RenderDeviceIndex deviceSelection, GPUCommandStrea
 
 			for (int i = 0; i < currentGraphInstance->graphLayout->passesCount; i++)
 			{
-				if (PipelineQueueIndex() != currentGraphInstance->passes[i].graphicsOTQIndex)
+				for (int sp = 0; sp < currentGraphInstance->passes[i].subPassesCount; sp++)
 				{
-					RenderQueue* queue = renderTargetQueues.Get(currentGraphInstance->passes[i].graphicsOTQIndex);
+					if (PipelineQueueIndex() != currentGraphInstance->passes[i].graphicsOTQIndex[sp])
+					{
+						RenderQueue* queue = renderTargetQueues.Get(currentGraphInstance->passes[i].graphicsOTQIndex[sp]);
 
-					queue->queueCount = 0;
+						queue->queueCount = 0;
+					}
 				}
 			}
 		}
@@ -4165,7 +4191,7 @@ void RenderInstance::ToggleDeviceQueries(RenderDeviceIndex mainDeviceSelection)
 	device->container.queriesAreActive ^= 1;
 }
 
-int RenderInstance::AddPipelineToRPGraphicsQueue(PipelineHandleIndex psoIndex, AttachmentGraphInstanceIndex frameGraphIndex, int renderPass)
+int RenderInstance::AddPipelineToRPGraphicsQueue(PipelineHandleIndex psoIndex, AttachmentGraphInstanceIndex frameGraphIndex, int renderPass, int subPassIndex)
 {
 	AttachmentGraphInstance* currentGraphInstance = attachmentGraphsInstances.Get(frameGraphIndex);
 
@@ -4175,9 +4201,9 @@ int RenderInstance::AddPipelineToRPGraphicsQueue(PipelineHandleIndex psoIndex, A
 		{
 			AttachmentRenderPassInstance* rendPassInst = &currentGraphInstance->passes[renderPass];
 
-			if (PipelineQueueIndex() != rendPassInst->graphicsOTQIndex)
+			if (PipelineQueueIndex() != rendPassInst->graphicsOTQIndex[subPassIndex])
 			{
-				RenderQueue* queue = renderTargetQueues.Get(rendPassInst->graphicsOTQIndex);
+				RenderQueue* queue = renderTargetQueues.Get(rendPassInst->graphicsOTQIndex[subPassIndex]);
 
 				if (queue->queueCount < MAX_QUEUE_ENTRIES)
 				{
@@ -6102,19 +6128,22 @@ void RenderInstance::CleanInitializeAttachmentGraph(AttachmentGraphsDescriptorIn
 	{
 		for (int i = 0; i < MAX_GRAPH_RENDER_PASSES; i++)
 		{
-			attachmentGraph->graphsDescriptor.graphs[g].holders[i].attachmentCount = 0;
-			attachmentGraph->graphsDescriptor.graphs[g].holders[i].colorCount = 0;
-			attachmentGraph->graphsDescriptor.graphs[g].holders[i].depthStencilCount = 0;
-			attachmentGraph->graphsDescriptor.graphs[g].holders[i].resolveCount = 0;
-
-			for (int j = 0; j < MAX_RENDER_PASS_DESCRIPTIONS; j++)
+			for (int sp = 0; sp < attachmentGraph->graphsDescriptor.graphs[g].holders[i].subPassesCount; sp++)
 			{
-				attachmentGraph->graphsDescriptor.graphs[g].holders[i].descs[j].attachType = 0;
-				attachmentGraph->graphsDescriptor.graphs[g].holders[i].descs[j].dstLayout = ImageLayout::UNDEFINED;
-				attachmentGraph->graphsDescriptor.graphs[g].holders[i].descs[j].srcLayout = ImageLayout::UNDEFINED;
-				attachmentGraph->graphsDescriptor.graphs[g].holders[i].descs[j].resourceIndex = -1;
-				attachmentGraph->graphsDescriptor.graphs[g].holders[i].descs[j].loadOp = AttachmentLoadUsage::ATTACHNOCARE;
-				attachmentGraph->graphsDescriptor.graphs[g].holders[i].descs[j].storeOp = AttachmentStoreUsage::ATTACHDISCARD;
+				attachmentGraph->graphsDescriptor.graphs[g].holders[i].subPasses[sp].attachmentCount = 0;
+				attachmentGraph->graphsDescriptor.graphs[g].holders[i].subPasses[sp].colorCount = 0;
+				attachmentGraph->graphsDescriptor.graphs[g].holders[i].subPasses[sp].depthStencilCount = 0;
+				attachmentGraph->graphsDescriptor.graphs[g].holders[i].subPasses[sp].resolveCount = 0;
+
+				for (int j = 0; j < MAX_RENDER_PASS_DESCRIPTIONS; j++)
+				{
+					attachmentGraph->graphsDescriptor.graphs[g].holders[i].subPasses[sp].descs[j].attachType = 0;
+					attachmentGraph->graphsDescriptor.graphs[g].holders[i].subPasses[sp].descs[j].dstLayout = ImageLayout::UNDEFINED;
+					attachmentGraph->graphsDescriptor.graphs[g].holders[i].subPasses[sp].descs[j].srcLayout = ImageLayout::UNDEFINED;
+					attachmentGraph->graphsDescriptor.graphs[g].holders[i].subPasses[sp].descs[j].resourceIndex = -1;
+					attachmentGraph->graphsDescriptor.graphs[g].holders[i].subPasses[sp].descs[j].loadOp = AttachmentLoadUsage::ATTACHNOCARE;
+					attachmentGraph->graphsDescriptor.graphs[g].holders[i].subPasses[sp].descs[j].storeOp = AttachmentStoreUsage::ATTACHDISCARD;
+				}
 			}
 		}
 	}
@@ -6128,21 +6157,31 @@ void RenderInstance::CleanInitializeAttachmentGraphsInstance(AttachmentGraphInst
 	for (int i = 0; i < MAX_GRAPH_RENDER_PASSES; i++)
 	{
 		attachmentGraphInstance->passes[i].attachInstCount = 0;
+
 		for (int j = 0; j < MAX_SAMPLE_COUNT_LEVEL; j++)
 		{
 			attachmentGraphInstance->passes[i].baseRenderPass[j] = -1;
 			attachmentGraphInstance->passes[i].baseRenderTarget[j] = -1;
 		}
 		attachmentGraphInstance->passes[i].maxSampleCount = 0;
-		attachmentGraphInstance->passes[i].graphicsOTQIndex = -1;
+
+		for (int sp = 0; sp < MAX_RENDER_SUBPASSES; sp++)
+		{
+			attachmentGraphInstance->passes[i].graphicsOTQIndex[sp] = -1;
+		}
+
 		attachmentGraphInstance->passes[i].rpType = RenderPassType::SWAPCHAIN_IMAGE_COUNT;
 		attachmentGraphInstance->passes[i].currentSampleCount = 0;
+		attachmentGraphInstance->passes[i].subPassesCount = 0;
 
-		for (int j = 0; j < MAX_RENDER_PASS_DESCRIPTIONS; j++)
+		for (int sp = 0; sp < MAX_RENDER_SUBPASSES; sp++)
 		{
-			attachmentGraphInstance->passes[i].attachInst[j].attachmentResource = -1;
-			attachmentGraphInstance->passes[i].attachInst[j].clear = {};
-			attachmentGraphInstance->passes[i].attachInst[j].descLayout = nullptr;
+			for (int j = 0; j < MAX_RENDER_PASS_DESCRIPTIONS; j++)
+			{
+				attachmentGraphInstance->passes[i].attachInst[sp][j].attachmentResource = -1;
+				attachmentGraphInstance->passes[i].attachInst[sp][j].clear = {};
+				attachmentGraphInstance->passes[i].attachInst[sp][j].descLayout = nullptr;
+			}
 		}
 	}
 }

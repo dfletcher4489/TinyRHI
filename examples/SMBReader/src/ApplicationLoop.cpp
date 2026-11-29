@@ -1375,33 +1375,33 @@ void ApplicationLoop::Execute()
 			{
 				if (currentFrameGraphIndex == MSAAShadowMapping)
 				{
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(smdpd.shadowMapPipeline, currentFrameGraphIndex, 0);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(smdpd.shadowMapPipeline, currentFrameGraphIndex, 0, 0);
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(skyboxPipeline, currentFrameGraphIndex, 2);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(skyboxPipeline, currentFrameGraphIndex, 2, 0);
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(debugIndirectDrawData.indirectDrawPipeline, currentFrameGraphIndex, 2);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(debugIndirectDrawData.indirectDrawPipeline, currentFrameGraphIndex, 2, 0);
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(mainIndirectDrawData.indirectDrawPipeline, currentFrameGraphIndex, 2);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(mainIndirectDrawData.indirectDrawPipeline, currentFrameGraphIndex, 2, 0);
 
 					if (showJoints)
 					{
 						for (int jointPipeline = 0; jointPipeline < jointMeshPipelinesCount; jointPipeline++)
 						{
-							GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(jointMeshPipelines[jointPipeline], currentFrameGraphIndex, 2);
+							GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(jointMeshPipelines[jointPipeline], currentFrameGraphIndex, 2, 0);
 						}
 					}
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(globalUIGlobalIDPipeline, currentFrameGraphIndex, 1);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(globalUIGlobalIDPipeline, currentFrameGraphIndex, 1, 0);
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(globalUIDrawingPipelineIndex, currentFrameGraphIndex, 2);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(globalUIDrawingPipelineIndex, currentFrameGraphIndex, 2, 0);
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(globalUITextRenderingPipeline, currentFrameGraphIndex, 2);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(globalUITextRenderingPipeline, currentFrameGraphIndex, 2, 0);
 				}
 				else if (currentFrameGraphIndex == BasicShadow)
 				{
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(smdpd.shadowMapPipeline, currentFrameGraphIndex, 0);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(smdpd.shadowMapPipeline, currentFrameGraphIndex, 0, 0);
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(smdpd.fullScreenPipeline, currentFrameGraphIndex, 1);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(smdpd.fullScreenPipeline, currentFrameGraphIndex, 1, 0);
 				}
 
 				GlobalRenderer::gRenderInstance.DrawScene(mainLogicalDevice, mainCommandStreamIndex, swcImageIndex);
@@ -4264,21 +4264,21 @@ void RecreateFrameGraphAttachments(uint32_t width, uint32_t height)
 
 	GlobalRenderer::gRenderInstance.CreatePerFrameAttachment(mssaShadowLay, 4, MAX_FRAMES_IN_FLIGHT, width, height, &mainRTVSlab, mainRTVIndex);
 
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 0, 1, { CLEARDEPTH, {1.0, 0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 1, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 0, 0, 1, { CLEARDEPTH, {1.0, 0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 1, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
 
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 0, 1, { CLEARDEPTH, {1.0, 0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 4, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 2, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 3, { CLEARDEPTH, {1.0, 0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 0, 0, 1, { CLEARDEPTH, {1.0, 0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 0, 4, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, 2, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, 3, { CLEARDEPTH, {1.0, 0} });
 
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 1, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 0, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 1, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
 
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 1, RenderPassType::PER_FRAME_IMAGE_COUNT);
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 2, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 0, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 1, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 2, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
 
 	int viewIndex = GlobalRenderer::gRenderInstance.CreateAttachmentImageView(BasicShadow, 1, 0, 1, 0, 1, DEPTH_IMAGE_ASPECT, ImageLayout::SHADERREADABLE);
 
@@ -4692,27 +4692,27 @@ int ApplicationLoop::InitializeRuntime()
 		return -1;
 	}
 
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 0, 1, { CLEARDEPTH, {1.0, 0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 1, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 0, 0, 1, { CLEARDEPTH, {1.0, 0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 1, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
 
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 0, 1, { CLEARDEPTH, {1.0, 0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 4, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 2, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 3, { CLEARDEPTH, {1.0, 0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 0, 0, 1, { CLEARDEPTH, {1.0, 0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 0, 4, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, 2, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, 3, { CLEARDEPTH, {1.0, 0} });
 
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 1, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 0, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 1, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
 
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 1, RenderPassType::PER_FRAME_IMAGE_COUNT);
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 2, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 0, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 1, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 2,	0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
 
-	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(MSAAShadowMapping, 0);
-	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(MSAAShadowMapping, 1);
-	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(MSAAShadowMapping, 2);
-	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(BasicShadow, 0);
-	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(BasicShadow, 1);
+	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(MSAAShadowMapping, 0, 0);
+	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(MSAAShadowMapping, 1, 0);
+	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(MSAAShadowMapping, 2, 0);
+	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(BasicShadow, 0, 0);
+	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(BasicShadow, 1, 0);
 
 	for (int i = 0; i < pds.size(); i++)
 	{
@@ -4881,7 +4881,6 @@ int ApplicationLoop::InitializeRuntime()
 	int creationRetMW = CreateMeshWorldAssignment(mainGrid.numberOfDivision * mainGrid.numberOfDivision * mainGrid.numberOfDivision);
 	int creationRetSM = CreateLightsAndShadowMapManager(4, globalMeshCountMax, mainGrid.numberOfDivision * mainGrid.numberOfDivision * mainGrid.numberOfDivision, globalLightMax, 1024, 1024, mainShadowWidth, mainShadowHeight);
 	int creationRetGMB = CreateGenericMeshCommandBuffers(globalMeshCountMax);
-	int creationRetFS = 0;//CreateMSAAPostFullScreen();
 	int creationRetUI = CreateUITools(25);
 
 	if (
@@ -4890,7 +4889,6 @@ int ApplicationLoop::InitializeRuntime()
 		creationRetMW < 0 ||
 		creationRetGMB < 0 ||
 		creationRetSM < 0 ||
-		creationRetFS < 0 ||
 		creationRetUI < 0)
 	{
 		return -1;

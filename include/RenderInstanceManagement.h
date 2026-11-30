@@ -167,10 +167,29 @@ enum AppPipelineHandleType
 	GRAPHICSO,
 };
 
+enum PipelineCommandType
+{
+	DRAW_ONLY = 1,
+	VERTEX_ONLY,
+	INDEX_ONLY,
+	INDEX_VERTEX,
+	INDIRECT,
+	INDIRECT_VERTEX,
+	INDIRECT_INDEX,
+	INDIRECT_VERTEX_INDEX,
+	INDIRECT_COUNT,
+	INDIRECT_COUNT_VERTEX,
+	INDIRECT_COUNT_INDEX ,
+	INDIRECT_COUNT_VERTEX_INDEX,
+	DISPATCH,
+	INDIRECT_DISPATCH
+};
+
 struct PipelineHandle
 {
 	int group;
 	int numHandles;
+	int compiledPipelineType;
 	GeneratedPipelineInstanceIndex pipelineIdentifierGroup;
 	ShaderResourceSetHandle resourceSets[16];
 	int resourceSetCount;

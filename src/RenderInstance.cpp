@@ -3414,6 +3414,102 @@ int RenderInstance::CreateShaderResourceSet(ShaderResourceManager* descriptorMan
 	return success;
 }
 
+void RenderInstance::CompilePipelineData(PipelineHandle* handle)
+{
+	if (handle->group == GRAPHICSO)
+	{
+		if (AllocationInstanceIndex() != handle->indirectBufferHandle)
+		{
+			if (AllocationInstanceIndex() != handle->indirectCountBufferHandle)
+			{
+				if (AllocationInstanceIndex() != handle->indexBufferHandle)
+				{
+					if (AllocationInstanceIndex() != handle->vertexBufferHandle)
+					{
+						handle->compiledPipelineType = INDIRECT_COUNT_VERTEX_INDEX;
+					}
+					else
+					{
+						handle->compiledPipelineType = INDIRECT_COUNT_INDEX;
+					}
+				}
+				else
+				{
+					if (AllocationInstanceIndex() != handle->vertexBufferHandle)
+					{
+						handle->compiledPipelineType = INDIRECT_COUNT_VERTEX;
+					}
+					else
+					{
+						handle->compiledPipelineType = INDIRECT_COUNT;
+					}
+				}
+			}
+			else
+			{
+				if (AllocationInstanceIndex() != handle->indexBufferHandle)
+				{
+					if (AllocationInstanceIndex() != handle->vertexBufferHandle)
+					{
+						handle->compiledPipelineType = INDIRECT_VERTEX_INDEX;
+					}
+					else
+					{
+						handle->compiledPipelineType = INDIRECT_INDEX;
+					}
+				}
+				else
+				{
+					if (AllocationInstanceIndex() != handle->vertexBufferHandle)
+					{
+						handle->compiledPipelineType = INDIRECT_VERTEX;
+					}
+					else
+					{
+						handle->compiledPipelineType = INDIRECT;
+					}
+				}
+			}
+		}
+		else
+		{
+			if (AllocationInstanceIndex() != handle->indexBufferHandle)
+			{
+				if (AllocationInstanceIndex() != handle->vertexBufferHandle)
+				{
+					handle->compiledPipelineType = INDEX_VERTEX;
+				}
+				else
+				{
+					handle->compiledPipelineType = INDEX_ONLY;
+				}
+			}
+			else
+			{
+				if (AllocationInstanceIndex() != handle->vertexBufferHandle)
+				{
+					handle->compiledPipelineType = VERTEX_ONLY;
+				}
+				else
+				{
+					handle->compiledPipelineType = DRAW_ONLY;
+				}
+			}
+		}
+	}
+	else if (COMPUTESO == handle->group)
+	{
+		if (AllocationInstanceIndex() != handle->indirectDispatchCommandHandle)
+		{
+			handle->compiledPipelineType = INDIRECT_DISPATCH;
+		}
+		else
+		{
+			handle->compiledPipelineType = DISPATCH;
+		}
+	}
+}
+
 PipelineHandleIndex RenderInstance::CreateGraphicsPipelineObject(GraphicsIntermediaryPipelineInfo* info)
 {
 	GraphPipelineDescription* graph = graphPipelineDescriptions.Get(info->pipelinename);
@@ -3491,6 +3587,8 @@ PipelineHandleIndex RenderInstance::CreateGraphicsPipelineObject(GraphicsInterme
 		pipelineInstHandle = -1;
 	}
 
+	CompilePipelineData(posStruct);
+
 	return pipelineInstHandle;
 }
 
@@ -3564,6 +3662,8 @@ PipelineHandleIndex RenderInstance::CreateComputePipelineObject(ComputeIntermedi
 		DestroyPipelineHandle(pipelineInstHandle);
 		pipelineInstHandle = -1;
 	}
+
+	CompilePipelineData(posStruct);
 
 	return pipelineInstHandle;
 }
@@ -3677,7 +3777,9 @@ void RenderInstance::DrawScene(RenderDeviceIndex deviceSelection, GPUCommandStre
 
 				MakeAndBindDriverIntraPassBarriers(&recorder, pipelineIndex);
 
-				if (AllocationInstanceIndex() != handle->indirectDispatchCommandHandle)
+				switch (handle->compiledPipelineType)
+				{
+				case INDIRECT_DISPATCH:
 				{
 					RenderAllocation* indirectBufferAlloc = allocations.Get(handle->indirectDispatchCommandHandle);
 
@@ -3686,10 +3788,16 @@ void RenderInstance::DrawScene(RenderDeviceIndex deviceSelection, GPUCommandStre
 					GetAllocationDetails(indirectBufferAlloc, nullptr, &indirectBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
 
 					DispatchIndirectCmd(&recorder, bufferHandles[indirectBufferAlloc->memIndex].bufferHandle, indirectBufferBaseOffset);
+
+					break;
 				}
-				else
+				case DISPATCH:
 				{
 					DispatchCmd(&recorder, handle->x, handle->y, handle->z);
+					break;
+				}
+				default:
+					break;
 				}
 			}
 
@@ -3788,53 +3896,6 @@ void RenderInstance::DrawScene(RenderDeviceIndex deviceSelection, GPUCommandStre
 								BindGraphicsDescriptorSetsCmd(&recorder, info->descriptorSetHandles, rhiDevice->container.currentFrame, 1, ii, 0, nullptr);
 							}
 
-							uint32_t vertexCount = handle->vertexCount;
-
-							uint32_t indexCount = handle->indexCount;
-
-							size_t vertexOffset = (size_t)-1, indexOffset = (size_t)-1, indirectBufferBaseOffset = (size_t)-1, indirectCountBufferBaseOffset = (size_t)-1;
-
-							BufferMemoryIndex vertexMemIndex{}, indexMemIndex{}, indirectBufferIndex{}, indirectCountBufferIndex{};
-
-							if (AllocationInstanceIndex() != handle->vertexBufferHandle)
-							{
-								RenderAllocation* vertexAlloc = allocations.Get(handle->vertexBufferHandle);
-
-								vertexMemIndex = vertexAlloc->memIndex;
-
-								GetAllocationDetails(vertexAlloc, nullptr, &vertexOffset, nullptr, rhiDevice->container.currentFrame);
-
-								BindVertexBufferCmd(&recorder, bufferHandles[vertexMemIndex].bufferHandle, 0, 1, &vertexOffset);
-							}
-
-							if (AllocationInstanceIndex() != handle->indexBufferHandle)
-							{
-								RenderAllocation* indexAlloc = allocations.Get(handle->indexBufferHandle);
-
-								indexMemIndex = indexAlloc->memIndex;
-
-								GetAllocationDetails(indexAlloc, nullptr, &indexOffset, nullptr, rhiDevice->container.currentFrame);
-
-								BindIndexBufferCmd(&recorder, bufferHandles[indexMemIndex].bufferHandle, indexOffset, handle->indexSize);
-							}
-
-							if (AllocationInstanceIndex() != handle->indirectBufferHandle)
-							{
-								RenderAllocation* indirectBufferAlloc = allocations.Get(handle->indirectBufferHandle);
-
-								GetAllocationDetails(indirectBufferAlloc, nullptr, &indirectBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
-
-								indirectBufferIndex = indirectBufferAlloc->memIndex;
-							}
-
-							if (AllocationInstanceIndex() != handle->indirectCountBufferHandle)
-							{
-								RenderAllocation* indirectCountBufferAlloc = allocations.Get(handle->indirectCountBufferHandle);
-
-								GetAllocationDetails(indirectCountBufferAlloc, nullptr, &indirectCountBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
-
-								indirectCountBufferIndex = indirectCountBufferAlloc->memIndex;
-							}
 
 							for (uint32_t ii = 0, jj = 0, constantBufferPerSet = 0; ii < handle->pushRangeCount && jj < handle->resourceSetCount;)
 							{
@@ -3854,52 +3915,252 @@ void RenderInstance::DrawScene(RenderDeviceIndex deviceSelection, GPUCommandStre
 								ii++;
 							}
 
-							if (AllocationInstanceIndex() != handle->indirectBufferHandle)
+							switch (handle->compiledPipelineType)
 							{
-								if (BufferMemoryIndex() != indexMemIndex)
-								{
-									if (AllocationInstanceIndex() != handle->indirectCountBufferHandle)
-									{
-										DrawIndexedIndirectCountCmd(&recorder,
-											bufferHandles[indirectBufferIndex].bufferHandle,
-											bufferHandles[indirectCountBufferIndex].bufferHandle,
-											indirectBufferBaseOffset,
-											indirectCountBufferBaseOffset,
-											handle->indirectDrawCount);
-									}
-									else
-									{
-										DrawIndexedIndirectCmd(&recorder, bufferHandles[indirectBufferIndex].bufferHandle, handle->indirectDrawCount, indirectBufferBaseOffset);
-									}
-								}
-								else
-								{
-									if (AllocationInstanceIndex() != handle->indirectCountBufferHandle)
-									{
-										DrawIndirectCountCmd(&recorder,
-											bufferHandles[indirectBufferIndex].bufferHandle,
-											bufferHandles[indirectCountBufferIndex].bufferHandle,
-											indirectBufferBaseOffset,
-											indirectCountBufferBaseOffset,
-											handle->indirectDrawCount);
-									}
-									else
-									{
-										DrawIndirectCmd(&recorder, bufferHandles[indirectBufferIndex].bufferHandle, handle->indirectDrawCount, indirectBufferBaseOffset);
-									}
-								}
-							}
-							else
+							case DRAW_ONLY:
 							{
-								if (BufferMemoryIndex() != indexMemIndex)
-								{
-									DrawIndexedCmd(&recorder, indexCount, handle->instanceCount, 0, 0, 0);
-								}
-								else
-								{
-									DrawCmd(&recorder, 0, vertexCount, 0, handle->instanceCount);
-								}
+								DrawCmd(&recorder, 0, handle->vertexCount, 0, handle->instanceCount);
+								break;
 							}
+							case VERTEX_ONLY:
+							{
+								BufferMemoryIndex vertexMemIndex{};
+								size_t vertexOffset;
+
+								RenderAllocation* vertexAlloc = allocations.Get(handle->vertexBufferHandle);
+
+								GetAllocationDetails(vertexAlloc, nullptr, &vertexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								BindVertexBufferCmd(&recorder, bufferHandles[vertexMemIndex].bufferHandle, 0, 1, &vertexOffset);
+
+								DrawCmd(&recorder, 0, handle->vertexCount, 0, handle->instanceCount);
+								break;
+							}
+							case INDEX_ONLY:
+							{
+								BufferMemoryIndex indexMemIndex{};
+
+								size_t indexOffset;
+
+								RenderAllocation* indexAlloc = allocations.Get(handle->indexBufferHandle);
+
+								indexMemIndex = indexAlloc->memIndex;
+
+								GetAllocationDetails(indexAlloc, nullptr, &indexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								BindIndexBufferCmd(&recorder, bufferHandles[indexMemIndex].bufferHandle, indexOffset, handle->indexSize);
+
+								DrawIndexedCmd(&recorder, handle->indexCount, handle->instanceCount, 0, 0, 0);
+
+								break;
+							}
+							case INDEX_VERTEX:
+							{
+								size_t indexOffset, vertexOffset;
+
+								RenderAllocation* indexAlloc = allocations.Get(handle->indexBufferHandle);
+
+								GetAllocationDetails(indexAlloc, nullptr, &indexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* vertexAlloc = allocations.Get(handle->vertexBufferHandle);
+
+								GetAllocationDetails(vertexAlloc, nullptr, &vertexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								BindVertexBufferCmd(&recorder, bufferHandles[vertexAlloc->memIndex].bufferHandle, 0, 1, &vertexOffset);
+
+								BindIndexBufferCmd(&recorder, bufferHandles[indexAlloc->memIndex].bufferHandle, indexOffset, handle->indexSize);
+
+								DrawIndexedCmd(&recorder, handle->indexCount, handle->instanceCount, 0, 0, 0);
+
+								break;
+							}
+							case INDIRECT:
+							{
+								size_t indirectBufferBaseOffset;
+
+								RenderAllocation* indirectBufferAlloc = allocations.Get(handle->indirectBufferHandle);
+
+								GetAllocationDetails(indirectBufferAlloc, nullptr, &indirectBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								DrawIndirectCmd(&recorder, bufferHandles[indirectBufferAlloc->memIndex].bufferHandle, handle->indirectDrawCount, indirectBufferBaseOffset);
+
+								break;
+							}
+							case INDIRECT_VERTEX:
+							{
+								size_t indirectBufferBaseOffset, vertexOffset;
+
+								RenderAllocation* indirectBufferAlloc = allocations.Get(handle->indirectBufferHandle);
+
+								GetAllocationDetails(indirectBufferAlloc, nullptr, &indirectBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* vertexAlloc = allocations.Get(handle->vertexBufferHandle);
+
+								GetAllocationDetails(vertexAlloc, nullptr, &vertexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								BindVertexBufferCmd(&recorder, bufferHandles[vertexAlloc->memIndex].bufferHandle, 0, 1, &vertexOffset);
+
+								DrawIndirectCmd(&recorder, bufferHandles[indirectBufferAlloc->memIndex].bufferHandle, handle->indirectDrawCount, indirectBufferBaseOffset);
+
+								break;
+							}
+							case INDIRECT_INDEX:
+							{
+								size_t indirectBufferBaseOffset, indexOffset;
+
+								RenderAllocation* indirectBufferAlloc = allocations.Get(handle->indirectBufferHandle);
+
+								GetAllocationDetails(indirectBufferAlloc, nullptr, &indirectBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* indexAlloc = allocations.Get(handle->indexBufferHandle);
+
+								GetAllocationDetails(indexAlloc, nullptr, &indexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								BindIndexBufferCmd(&recorder, bufferHandles[indexAlloc->memIndex].bufferHandle, indexOffset, handle->indexSize);
+
+								DrawIndexedIndirectCmd(&recorder, bufferHandles[indirectBufferAlloc->memIndex].bufferHandle, handle->indirectDrawCount, indirectBufferBaseOffset);
+
+								break;
+							}
+							case INDIRECT_VERTEX_INDEX:
+							{
+								size_t indirectBufferBaseOffset, vertexOffset, indexOffset;
+
+								RenderAllocation* indirectBufferAlloc = allocations.Get(handle->indirectBufferHandle);
+
+								GetAllocationDetails(indirectBufferAlloc, nullptr, &indirectBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* vertexAlloc = allocations.Get(handle->vertexBufferHandle);
+
+								GetAllocationDetails(vertexAlloc, nullptr, &vertexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* indexAlloc = allocations.Get(handle->indexBufferHandle);
+
+								GetAllocationDetails(indexAlloc, nullptr, &indexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								BindVertexBufferCmd(&recorder, bufferHandles[vertexAlloc->memIndex].bufferHandle, 0, 1, &vertexOffset);
+
+								BindIndexBufferCmd(&recorder, bufferHandles[indexAlloc->memIndex].bufferHandle, indexOffset, handle->indexSize);
+
+								DrawIndexedIndirectCmd(&recorder, bufferHandles[indirectBufferAlloc->memIndex].bufferHandle, handle->indirectDrawCount, indirectBufferBaseOffset);
+
+								break;
+							}
+							case INDIRECT_COUNT:
+							{
+								size_t indirectBufferBaseOffset, indirectCountBufferBaseOffset;
+
+								RenderAllocation* indirectBufferAlloc = allocations.Get(handle->indirectBufferHandle);
+
+								GetAllocationDetails(indirectBufferAlloc, nullptr, &indirectBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* indirectCountBufferAlloc = allocations.Get(handle->indirectCountBufferHandle);
+
+								GetAllocationDetails(indirectCountBufferAlloc, nullptr, &indirectCountBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								DrawIndirectCountCmd(&recorder,
+									bufferHandles[indirectBufferAlloc->memIndex].bufferHandle,
+									bufferHandles[indirectCountBufferAlloc->memIndex].bufferHandle,
+									indirectBufferBaseOffset,
+									indirectCountBufferBaseOffset,
+									handle->indirectDrawCount);
+
+								break;
+							}
+							case INDIRECT_COUNT_VERTEX:
+							{
+								size_t indirectBufferBaseOffset, indirectCountBufferBaseOffset, vertexOffset;
+
+								RenderAllocation* indirectBufferAlloc = allocations.Get(handle->indirectBufferHandle);
+
+								GetAllocationDetails(indirectBufferAlloc, nullptr, &indirectBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* indirectCountBufferAlloc = allocations.Get(handle->indirectCountBufferHandle);
+
+								GetAllocationDetails(indirectCountBufferAlloc, nullptr, &indirectCountBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* vertexAlloc = allocations.Get(handle->vertexBufferHandle);
+
+								GetAllocationDetails(vertexAlloc, nullptr, &vertexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								BindVertexBufferCmd(&recorder, bufferHandles[vertexAlloc->memIndex].bufferHandle, 0, 1, &vertexOffset);
+
+								DrawIndirectCountCmd(&recorder,
+									bufferHandles[indirectBufferAlloc->memIndex].bufferHandle,
+									bufferHandles[indirectCountBufferAlloc->memIndex].bufferHandle,
+									indirectBufferBaseOffset,
+									indirectCountBufferBaseOffset,
+									handle->indirectDrawCount);
+
+								break;
+							}
+							case INDIRECT_COUNT_INDEX:
+							{
+								size_t indirectBufferBaseOffset, indirectCountBufferBaseOffset, indexOffset;
+
+								RenderAllocation* indirectBufferAlloc = allocations.Get(handle->indirectBufferHandle);
+
+								GetAllocationDetails(indirectBufferAlloc, nullptr, &indirectBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* indirectCountBufferAlloc = allocations.Get(handle->indirectCountBufferHandle);
+
+								GetAllocationDetails(indirectCountBufferAlloc, nullptr, &indirectCountBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* indexAlloc = allocations.Get(handle->indexBufferHandle);
+
+								GetAllocationDetails(indexAlloc, nullptr, &indexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								BindIndexBufferCmd(&recorder, bufferHandles[indexAlloc->memIndex].bufferHandle, indexOffset, handle->indexSize);
+
+								DrawIndexedIndirectCountCmd(&recorder,
+									bufferHandles[indirectBufferAlloc->memIndex].bufferHandle,
+									bufferHandles[indirectCountBufferAlloc->memIndex].bufferHandle,
+									indirectBufferBaseOffset,
+									indirectCountBufferBaseOffset,
+									handle->indirectDrawCount);
+
+								break;
+							}
+							case INDIRECT_COUNT_VERTEX_INDEX:
+							{
+								size_t indirectBufferBaseOffset, indirectCountBufferBaseOffset, indexOffset, vertexOffset;
+
+								RenderAllocation* indirectBufferAlloc = allocations.Get(handle->indirectBufferHandle);
+
+								GetAllocationDetails(indirectBufferAlloc, nullptr, &indirectBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* indirectCountBufferAlloc = allocations.Get(handle->indirectCountBufferHandle);
+
+								GetAllocationDetails(indirectCountBufferAlloc, nullptr, &indirectCountBufferBaseOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* indexAlloc = allocations.Get(handle->indexBufferHandle);
+
+								GetAllocationDetails(indexAlloc, nullptr, &indexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								RenderAllocation* vertexAlloc = allocations.Get(handle->vertexBufferHandle);
+
+								GetAllocationDetails(vertexAlloc, nullptr, &vertexOffset, nullptr, rhiDevice->container.currentFrame);
+
+								BindVertexBufferCmd(&recorder, bufferHandles[vertexAlloc->memIndex].bufferHandle, 0, 1, &vertexOffset);
+
+								BindIndexBufferCmd(&recorder, bufferHandles[indexAlloc->memIndex].bufferHandle, indexOffset, handle->indexSize);
+
+								DrawIndexedIndirectCountCmd(&recorder,
+									bufferHandles[indirectBufferAlloc->memIndex].bufferHandle,
+									bufferHandles[indirectCountBufferAlloc->memIndex].bufferHandle,
+									indirectBufferBaseOffset,
+									indirectCountBufferBaseOffset,
+									handle->indirectDrawCount);
+
+								break;
+							}
+							default:
+							{
+								break;
+							}
+							}
+
+							
 						}
 					}
 

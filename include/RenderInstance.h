@@ -290,6 +290,8 @@ struct RenderInstance
 
 	int CreateFrameBuffer(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, RenderPassType rpType);
 
+	void CompilePipelineData(PipelineHandle* handle);
+
 	void DestroyPhysicalDeviceIndices(RenderPhysicalDeviceIndex handle);
 	void DestroyLogicalDeviceIndices(RenderDeviceIndex handle);
 	void DestroyWindowsSurfaces(WindowIndex handle);

@@ -1,8 +1,0 @@
-<AttachmentResource imageType="swc" format="b8g8r8a8">
-</AttachmentResource>
-<AttachmentGraph>
-	<Pass>
-		<ColorAttachment resource="0" loadOp="clear" storeOp="store" srcLayout="undefined" dstLayout="present">
-		</ColorAttachment>
-	</Pass>
-</AttachmentGraph>

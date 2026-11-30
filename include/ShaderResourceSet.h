@@ -148,6 +148,7 @@ struct PipelineInstanceData
 {
 	AttachmentGraphInstanceIndex frameGraphIndices[MAX_FRAME_GRAPHS_RENDER_PASS_COMBOS];
 	int frameGraphRenderPasses[MAX_FRAME_GRAPHS_RENDER_PASS_COMBOS];
+	int frameGraphRenderPassesSubPasses[MAX_FRAME_GRAPHS_RENDER_PASS_COMBOS];
 	int frameGraphPipelineIndices[MAX_FRAME_GRAPHS_RENDER_PASS_COMBOS];
 	int frameGraphCount;
 	int pipelineCount;

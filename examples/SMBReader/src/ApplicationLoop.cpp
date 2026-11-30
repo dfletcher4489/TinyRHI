@@ -1377,25 +1377,25 @@ void ApplicationLoop::Execute()
 				{
 					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(smdpd.shadowMapPipeline, currentFrameGraphIndex, 0, 0);
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(skyboxPipeline, currentFrameGraphIndex, 2, 0);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(skyboxPipeline, currentFrameGraphIndex, 1, 1);
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(debugIndirectDrawData.indirectDrawPipeline, currentFrameGraphIndex, 2, 0);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(debugIndirectDrawData.indirectDrawPipeline, currentFrameGraphIndex, 1, 1);
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(mainIndirectDrawData.indirectDrawPipeline, currentFrameGraphIndex, 2, 0);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(mainIndirectDrawData.indirectDrawPipeline, currentFrameGraphIndex, 1, 1);
 
 					if (showJoints)
 					{
 						for (int jointPipeline = 0; jointPipeline < jointMeshPipelinesCount; jointPipeline++)
 						{
-							GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(jointMeshPipelines[jointPipeline], currentFrameGraphIndex, 2, 0);
+							GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(jointMeshPipelines[jointPipeline], currentFrameGraphIndex, 1, 1);
 						}
 					}
 
 					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(globalUIGlobalIDPipeline, currentFrameGraphIndex, 1, 0);
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(globalUIDrawingPipelineIndex, currentFrameGraphIndex, 2, 0);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(globalUIDrawingPipelineIndex, currentFrameGraphIndex, 1, 1);
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(globalUITextRenderingPipeline, currentFrameGraphIndex, 2, 0);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(globalUITextRenderingPipeline, currentFrameGraphIndex, 1, 1);
 				}
 				else if (currentFrameGraphIndex == BasicShadow)
 				{
@@ -4264,21 +4264,20 @@ void RecreateFrameGraphAttachments(uint32_t width, uint32_t height)
 
 	GlobalRenderer::gRenderInstance.CreatePerFrameAttachment(mssaShadowLay, 4, MAX_FRAMES_IN_FLIGHT, width, height, &mainRTVSlab, mainRTVIndex);
 
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 0, 0, 1, { CLEARDEPTH, {1.0, 0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 1, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 0, 1, { CLEARDEPTH, {1.0, 0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 1, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
 
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 0, 0, 1, { CLEARDEPTH, {1.0, 0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 0, 4, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, 2, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, 3, { CLEARDEPTH, {1.0, 0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 0, 1, { CLEARDEPTH, {1.0, 0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 4, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 2, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 3, { CLEARDEPTH, {1.0, 0} });
 
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 0, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 1, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 1, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
 
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 0, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 1, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 2, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 1, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
 
 	int viewIndex = GlobalRenderer::gRenderInstance.CreateAttachmentImageView(BasicShadow, 1, 0, 1, 0, 1, DEPTH_IMAGE_ASPECT, ImageLayout::SHADERREADABLE);
 
@@ -4692,25 +4691,24 @@ int ApplicationLoop::InitializeRuntime()
 		return -1;
 	}
 
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 0, 0, 1, { CLEARDEPTH, {1.0, 0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 1, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 0, 1, { CLEARDEPTH, {1.0, 0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(BasicShadow, 1, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
 
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 0, 0, 1, { CLEARDEPTH, {1.0, 0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 0, 4, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, 2, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 2, 0, 3, { CLEARDEPTH, {1.0, 0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 0, 1, { CLEARDEPTH, {1.0, 0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 4, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 2, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+	GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(MSAAShadowMapping, 1, 3, { CLEARDEPTH, {1.0, 0} });
 
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 0, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 1, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(BasicShadow, 1, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
 
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 0, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 1, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
-	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 2,	0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 0, RenderPassType::PER_FRAME_IMAGE_COUNT);
+	GlobalRenderer::gRenderInstance.CreateFrameBuffer(MSAAShadowMapping, 1, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
 
 	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(MSAAShadowMapping, 0, 0);
 	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(MSAAShadowMapping, 1, 0);
-	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(MSAAShadowMapping, 2, 0);
+	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(MSAAShadowMapping, 1, 1);
 	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(BasicShadow, 0, 0);
 	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(BasicShadow, 1, 0);
 
@@ -4756,24 +4754,26 @@ int ApplicationLoop::InitializeRuntime()
 	);
 
 	std::array frameGraphs = { MSAAShadowMapping, BasicShadow };
-	std::array frameRenderPassSelection = { 0, 2, 1 };
+	std::array frameRenderPassSelection = { 0, 1, 1 };
+	std::array subPassSelection = { 0, 1 };
 
 	std::array fullScreenFrameGraphs = { BasicShadow };
 
 	std::array shadowMapFrameGraphs = { MSAAShadowMapping, BasicShadow };
 	std::array shadowMapFrameRenderPassSelection = { 0, 0 };
+	std::array shadowMapFrameSubRenderPassSelection = { 0, 0 };
 
-	pipelineHandles[GENERIC] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[GENERIC], pdsHandles[0], frameGraphs.data(), frameRenderPassSelection.data() + 1, 1);
-	pipelineHandles[DEBUGDRAW] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[DEBUGDRAW], pdsHandles[2], frameGraphs.data(), frameRenderPassSelection.data() + 1, 1);
-	pipelineHandles[NORMALDEBUGDRAW] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[NORMALDEBUGDRAW], pdsHandles[3], frameGraphs.data(), frameRenderPassSelection.data() + 1, 1);
-	pipelineHandles[SKYBOX] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[SKYBOX], pdsHandles[4], frameGraphs.data(), frameRenderPassSelection.data() + 1, 1);
-	pipelineHandles[OUTLINE] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[OUTLINE], pdsHandles[5], frameGraphs.data(), frameRenderPassSelection.data() + 1, 1);
-	pipelineHandles[FULLSCREEN] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[FULLSCREEN], pdsHandles[6], fullScreenFrameGraphs.data(), frameRenderPassSelection.data() + 2, 1);
-	pipelineHandles[SHADOWMAPDRAW] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[SHADOWMAPDRAW], pdsHandles[7], shadowMapFrameGraphs.data(), shadowMapFrameRenderPassSelection.data(), 2);
-	pipelineHandles[JOINTVISUAL] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[JOINTVISUAL], pdsHandles[8], frameGraphs.data(), frameRenderPassSelection.data() + 1, 1);
-	pipelineHandles[UIDRAWING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UIDRAWING], pdsHandles[9], frameGraphs.data(), frameRenderPassSelection.data() + 1, 1);
-	pipelineHandles[UIOBJECTDRAWING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UIOBJECTDRAWING], pdsHandles[10], frameGraphs.data(), frameRenderPassSelection.data() + 2, 1);
-	pipelineHandles[UITEXTRENDERING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UITEXTRENDERING], pdsHandles[11], frameGraphs.data(), frameRenderPassSelection.data() + 1, 1);
+	pipelineHandles[GENERIC] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[GENERIC], pdsHandles[0], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[DEBUGDRAW] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[DEBUGDRAW], pdsHandles[2], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[NORMALDEBUGDRAW] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[NORMALDEBUGDRAW], pdsHandles[3], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[SKYBOX] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[SKYBOX], pdsHandles[4], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[OUTLINE] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[OUTLINE], pdsHandles[5], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[FULLSCREEN] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[FULLSCREEN], pdsHandles[6], fullScreenFrameGraphs.data(), frameRenderPassSelection.data() + 2, subPassSelection.data(), 1);
+	pipelineHandles[SHADOWMAPDRAW] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[SHADOWMAPDRAW], pdsHandles[7], shadowMapFrameGraphs.data(), shadowMapFrameRenderPassSelection.data(), shadowMapFrameSubRenderPassSelection.data(), 2);
+	pipelineHandles[JOINTVISUAL] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[JOINTVISUAL], pdsHandles[8], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[UIDRAWING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UIDRAWING], pdsHandles[9], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[UIOBJECTDRAWING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UIOBJECTDRAWING], pdsHandles[10], frameGraphs.data(), frameRenderPassSelection.data() + 2, subPassSelection.data(), 1);
+	pipelineHandles[UITEXTRENDERING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UITEXTRENDERING], pdsHandles[11], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
 
 	pipelineHandles[INTERPOLATE] = GlobalRenderer::gRenderInstance.CreateComputePipelineStateObject(shaderGraphHandles[INTERPOLATE]);
 	pipelineHandles[POLYNOMIAL] = GlobalRenderer::gRenderInstance.CreateComputePipelineStateObject(shaderGraphHandles[POLYNOMIAL]);

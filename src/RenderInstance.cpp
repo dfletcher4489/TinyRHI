@@ -488,8 +488,6 @@ AttachmentGraphInstanceIndex RenderInstance::CreateAttachmentGraphInstance(Rende
 
 			int attachmentCount = subPass->attachmentCount;
 
-			totalAttachmentCount += attachmentCount;
-
 			int sampHi = 1;
 
 			for (int c = 0; c < attachmentCount; c++)
@@ -533,23 +531,21 @@ AttachmentGraphInstanceIndex RenderInstance::CreateAttachmentGraphInstance(Rende
 
 	totalRenderTargetsCreated = 0;
 
-	totalAttachmentCount = 0;
-
 	for (int b = 0; b < graph->passesCount; b++)
 	{
 		AttachmentRenderPass* currentPassDesc = &graph->holders[b];
 
 		graphInstance->passes[b].subPassesCount = currentPassDesc->subPassesCount;
 
+		AttachmentRenderPassInstance* rpInst = &graphInstance->passes[b];
+
+		totalAttachmentCount = 0;
+
 		for (int sp = 0; sp < currentPassDesc->subPassesCount; sp++)
 		{
 			AttachmentRenderSubPass* subPass = &currentPassDesc->subPasses[sp];
 
 			int attachmentCount = subPass->attachmentCount;
-
-			AttachmentRenderPassInstance* rpInst = &graphInstance->passes[b];
-
-			rpInst->attachInstCount = attachmentCount;
 
 			totalAttachmentCount += attachmentCount;
 
@@ -572,8 +568,10 @@ AttachmentGraphInstanceIndex RenderInstance::CreateAttachmentGraphInstance(Rende
 
 			rpInst->maxSampleCount = renderPassSampleCount;
 		}
+
+		rpInst->attachInstCount = totalAttachmentCount;
 	}
- 
+
 	return attachmentInstanceIndex;
 }
 
@@ -1022,7 +1020,7 @@ int RenderInstance::CreateSwapChainAttachment(AttachmentGraphLayoutIndex graphIn
 	return success;
 }
 
-int RenderInstance::BindResourceToAttachmnent(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, int subPassIndex, int resourceIndex, AttachmentClear clear)
+int RenderInstance::BindResourceToAttachmnent(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, int resourceIndex, AttachmentClear clear)
 {
 	AttachmentGraphInstance* graphInstance = attachmentGraphsInstances.Get(graphIndex);
 
@@ -1033,7 +1031,7 @@ int RenderInstance::BindResourceToAttachmnent(AttachmentGraphInstanceIndex graph
 
 	AttachmentRenderPassInstance* currentRenderPass = &graphInstance->passes[renderPassIndex];
 
-	AttachmentInstance* attachInsts = currentRenderPass->attachInst[subPassIndex];
+	AttachmentInstance* attachInsts = currentRenderPass->attachInst;
 
 	for (int i = 0; i < currentRenderPass->attachInstCount; i++)
 	{
@@ -1049,7 +1047,7 @@ int RenderInstance::BindResourceToAttachmnent(AttachmentGraphInstanceIndex graph
 	return 0;
 }
 
-int RenderInstance::CreateFrameBuffer(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, int subPassIndex, RenderPassType rpType)
+int RenderInstance::CreateFrameBuffer(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, RenderPassType rpType)
 {
 	AttachmentGraphInstance* graphInstance = attachmentGraphsInstances.Get(graphIndex);
 
@@ -1066,11 +1064,11 @@ int RenderInstance::CreateFrameBuffer(AttachmentGraphInstanceIndex graphIndex, i
 
 	EntryHandle* attachmentViews = (EntryHandle*)cacheAllocator->Allocate(sizeof(EntryHandle) * attachmentCount);
 
-	AttachmentInstance* attachInsts = currentRenderPass->attachInst[subPassIndex];
-
 	currentRenderPass->rpType = rpType;
 	
 	int success = 0;
+
+	AttachmentInstance* attachInsts = currentRenderPass->attachInst;
 
 	int imageCount = graphInstance->graphResourceInstances[attachInsts[0].attachmentResource].imageCount;
 
@@ -1128,7 +1126,7 @@ int RenderInstance::CreateFrameBuffer(AttachmentGraphInstanceIndex graphIndex, i
 
 				attachmentViews[e] = imageViewDesc->viewIndex;
 			}
-
+			
 			CreateDriverRenderTargetFrameBuffer(
 				rhiDevice,
 				rtInfo->driverRenderTargetInfo,
@@ -1289,9 +1287,12 @@ RenderShaderGraphIndex RenderInstance::CreateShaderGraphInstance(RenderDeviceInd
 	return shaderGraphIndex;
 }
 
-GeneratedPipelineInstanceIndex RenderInstance::CreateGraphicRenderStateObject(RenderShaderGraphIndex shaderGraphIndex, GenericRenderPipelineInfoIndex pipelineDescriptionIndex, AttachmentGraphInstanceIndex* frameGraphAttachments, int* perFrameRenderPassSelection, int frameGraphCount)
+GeneratedPipelineInstanceIndex RenderInstance::CreateGraphicRenderStateObject(
+	RenderShaderGraphIndex shaderGraphIndex, GenericRenderPipelineInfoIndex pipelineDescriptionIndex,
+	AttachmentGraphInstanceIndex* frameGraphAttachments, int* perFrameRenderPassSelection, 
+	int* perFramePerRenderPassSubPassSelection, int frameGraphCount
+)
 {
-
 	GeneratedPipelineInstanceIndex pipelineInstIndex{};
 
 	ShaderGraph* graph = shaderGraphs.shaderGraphPtrs.Get(shaderGraphIndex);
@@ -1330,6 +1331,7 @@ GeneratedPipelineInstanceIndex RenderInstance::CreateGraphicRenderStateObject(Re
 				totalPiplineVariations += attachmentGraphsInstances[frameGraphAttachments[i]].passes[perFrameRenderPassSelection[i]].maxSampleCount;
 				instData->frameGraphIndices[i] = frameGraphAttachments[i];
 				instData->frameGraphRenderPasses[i] = perFrameRenderPassSelection[i];
+				instData->frameGraphRenderPassesSubPasses[i] = perFramePerRenderPassSubPassSelection[i];
 			}
 
 			int shaderCount = graph->shaderMapCount;
@@ -1388,6 +1390,8 @@ GeneratedPipelineInstanceIndex RenderInstance::CreateGraphicRenderStateObject(Re
 				{
 					argInfo.renderPasses[j] = renderPasses[inst->passes[perFrameRenderPassSelection[i]].baseRenderPass[j]].renderPassHandle;
 				}
+
+				argInfo.subPassIndex = perFramePerRenderPassSubPassSelection[i];
 
 				int count = CreateDriverGraphicsPipeline(
 					rhiDevice,
@@ -3732,7 +3736,7 @@ void RenderInstance::DrawScene(RenderDeviceIndex deviceSelection, GPUCommandStre
 
 				RenderTargetInfo* rtInfo = mainRenderTargets.Get(rpInst->baseRenderTarget[sampleLevelForRenderPass]);
 
-				AttachmentInstance* instances = rpInst->attachInst[0];
+				AttachmentInstance* instances = rpInst->attachInst;
 
 				uint32_t clearCount = rpInst->attachInstCount;
 
@@ -3897,6 +3901,11 @@ void RenderInstance::DrawScene(RenderDeviceIndex deviceSelection, GPUCommandStre
 								}
 							}
 						}
+					}
+
+					if (sp + 1 < rpInst->subPassesCount)
+					{
+						NextSubPass(&recorder);
 					}
 				}
 
@@ -6174,15 +6183,14 @@ void RenderInstance::CleanInitializeAttachmentGraphsInstance(AttachmentGraphInst
 		attachmentGraphInstance->passes[i].currentSampleCount = 0;
 		attachmentGraphInstance->passes[i].subPassesCount = 0;
 
-		for (int sp = 0; sp < MAX_RENDER_SUBPASSES; sp++)
+		
+		for (int j = 0; j < MAX_RENDER_PASS_DESCRIPTIONS; j++)
 		{
-			for (int j = 0; j < MAX_RENDER_PASS_DESCRIPTIONS; j++)
-			{
-				attachmentGraphInstance->passes[i].attachInst[sp][j].attachmentResource = -1;
-				attachmentGraphInstance->passes[i].attachInst[sp][j].clear = {};
-				attachmentGraphInstance->passes[i].attachInst[sp][j].descLayout = nullptr;
-			}
+			attachmentGraphInstance->passes[i].attachInst[j].attachmentResource = -1;
+			attachmentGraphInstance->passes[i].attachInst[j].clear = {};
+			attachmentGraphInstance->passes[i].attachInst[j].descLayout = nullptr;
 		}
+		
 	}
 }
 

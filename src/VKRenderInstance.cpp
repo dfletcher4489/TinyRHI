@@ -220,6 +220,8 @@ namespace API
 		flags |= (VK_ACCESS_INDIRECT_COMMAND_READ_BIT) * ((action & READ_INDIRECT_COMMAND) != 0);
 		flags |= (VK_ACCESS_TRANSFER_WRITE_BIT) * ((action & TRANSFER_WRITE_DATA_RESOURCE) != 0);
 		flags |= (VK_ACCESS_INDEX_READ_BIT) * ((action & READ_INDEX_INPUT) != 0);
+		flags |= (VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT) * ((action & DEPTH_WRITE) != 0);
+		flags |= (VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT) * ((action & COLOR_WRITE) != 0);
 		return flags;
 	}
 
@@ -235,6 +237,8 @@ namespace API
 		flags |= (VK_PIPELINE_STAGE_TRANSFER_BIT) * ((sourceStage & TRANSFER_BARRIER) != 0);
 		flags |= (VK_PIPELINE_STAGE_VERTEX_INPUT_BIT) * ((sourceStage & INDEX_INPUT_BARRIER) != 0);
 		flags |= (VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT) * ((sourceStage & END_OF_PIPE) != 0);
+		flags |= (VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT) * ((sourceStage & COLOR_OUTPUT) != 0);
+		flags |= (VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT) * ((sourceStage & EARLY_FRAGMENT_TEST) != 0);
 		return flags;
 	}
 
@@ -1377,25 +1381,25 @@ int RenderInstance::CreateRenderPass(AttachmentGraphInstance* graphInstance)
 			totalAttachmentCount += currentPassDesc->subPasses[a].attachmentCount;
 		}
 
-		VKRenderPassBuilder rpb = dev->CreateRenderPassBuilder(totalAttachmentCount, 1, 1);
-
-		uint32_t currResolve = 0, currColor = 0, currDepthStencil = 0;
+		VKRenderPassBuilder rpb = dev->CreateRenderPassBuilder(totalAttachmentCount, currentPassDesc->subPassesCount, currentPassDesc->subPassesCount);
 
 		AttachmentRenderPassInstance* rpInst = &graphInstance->passes[b];
-
-		int sampLo = 1;
 
 		uint32_t* remappedIndices = (uint32_t*)cacheAllocator->CAllocate(sizeof(uint32_t) * totalAttachmentCount);
 
 		int attachmentOffset = 0;
 
+		AttachmentInstance* currentPassInstance = rpInst->attachInst;
+
 		for (int a = 0; a < currentPassDesc->subPassesCount; a++)
 		{
 			AttachmentRenderSubPass* currentSubPass = &currentPassDesc->subPasses[a];
 
-			AttachmentInstance* currentPassInstance = rpInst->attachInst[a];
-			
 			int attachmentCount = currentSubPass->attachmentCount;
+
+			int sampLo = 1;
+
+			uint32_t currResolve = 0, currColor = 0, currDepthStencil = 0;
 
 			for (int c = 0; c < attachmentCount; c++)
 			{
@@ -1416,17 +1420,17 @@ int RenderInstance::CreateRenderPass(AttachmentGraphInstance* graphInstance)
 				switch (desc->attachType)
 				{
 				case ImageUsageFlagBits::COLOR_ATTACHMENT:
-					remappedIndices[c] = currColor++;
+					remappedIndices[attachmentOffset + c] = currColor++;
 					referenceLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 					break;
 				case ImageUsageFlagBits::RESOLVE_ATTACHMENT:
-					remappedIndices[c] = (currentSubPass->colorCount + currentSubPass->depthStencilCount) + currResolve++;
+					remappedIndices[attachmentOffset + c] = (currentSubPass->colorCount + currentSubPass->depthStencilCount) + currResolve++;
 					referenceLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 					break;
 				case ImageUsageFlagBits::DEPTH_ATTACHMENT:
 				case ImageUsageFlagBits::STENCIL_ATTACHMENT:
 				case ImageUsageFlagBits::DEPTH_ATTACHMENT | ImageUsageFlagBits::STENCIL_ATTACHMENT:
-					remappedIndices[c] = (currentSubPass->colorCount) + currDepthStencil++;
+					remappedIndices[attachmentOffset + c] = (currentSubPass->colorCount) + currDepthStencil++;
 					referenceLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 					break;
 				}
@@ -1445,19 +1449,19 @@ int RenderInstance::CreateRenderPass(AttachmentGraphInstance* graphInstance)
 					attachFormat, (VkSampleCountFlagBits)vkSampleCountLo,
 					dsvrtvLoad, dsvrtvStore,
 					stencilLoad, stencilStore,
-					srcLayout, dstLayout, attachmentOffset + remappedIndices[c], attachmentOffset + remappedIndices[c]
+					srcLayout, dstLayout, attachmentOffset + remappedIndices[attachmentOffset + c]
 				);
 
-				currentPassInstance[remappedIndices[c]].descLayout = desc;
-				currentPassInstance[remappedIndices[c]].attachmentResource = desc->resourceIndex;
+				currentPassInstance[attachmentOffset + remappedIndices[attachmentOffset + c]].descLayout = desc;
+				currentPassInstance[attachmentOffset + remappedIndices[attachmentOffset + c]].attachmentResource = desc->resourceIndex;
 			}
 
-			rpb.CreateSubPassDescription(VK_PIPELINE_BIND_POINT_GRAPHICS, currentSubPass->colorCount, currentSubPass->resolveCount, currentSubPass->depthStencilCount);
+			rpb.CreateSubPassDescription(VK_PIPELINE_BIND_POINT_GRAPHICS, attachmentOffset, currentSubPass->colorCount, currentSubPass->resolveCount, currentSubPass->depthStencilCount);
 
-			rpb.CreateSubPassDependency(a == 0 ? VK_SUBPASS_EXTERNAL : a - 1, a,
-				VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, 0,
-				VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
-				VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+			rpb.CreateSubPassDependency(
+				currentSubPass->srcSubPassIndex == RENDERPASSNOWAITINDEX ? VK_SUBPASS_EXTERNAL : (uint32_t)currentSubPass->srcSubPassIndex, a,
+				API::ConvertBarrierStageToVulkanPipelineStage(currentSubPass->srcStage), API::ConvertBarrierActionToVulkanAccessFlags(currentSubPass->srcAction),
+				API::ConvertBarrierStageToVulkanPipelineStage(currentSubPass->dstStage), API::ConvertBarrierActionToVulkanAccessFlags(currentSubPass->dstAction));
 
 			attachmentOffset += attachmentCount;
 		}
@@ -1467,6 +1471,8 @@ int RenderInstance::CreateRenderPass(AttachmentGraphInstance* graphInstance)
 		int renderPassSampleCount = 0;
 
 		int sampleCount = rpInst->maxSampleCount;
+
+		int sampLo = 2;
 
 		while (sampleCount--)
 		{
@@ -1513,7 +1519,7 @@ int RenderInstance::CreateRenderPass(AttachmentGraphInstance* graphInstance)
 						sampleCount = sampLo;
 					}
 
-					rpb.SetSampleCount(attachmentOffset + remappedIndices[c], (VkSampleCountFlagBits)sampleCount);
+					rpb.SetSampleCount(attachmentOffset + remappedIndices[attachmentOffset + c], (VkSampleCountFlagBits)sampleCount);
 
 				}
 
@@ -1809,6 +1815,11 @@ void SetScissorCmd(CommandRecorder* recorder, EntryHandle renderTargetIndex)
 	RenderTarget* renderTarget = recorder->device->device->GetRenderTarget(renderTargetIndex);
 
 	recorder->rbo->SetScissorCommand(renderTarget->wOffset, renderTarget->hOffset, renderTarget->width, renderTarget->height);
+}
+
+void NextSubPass(CommandRecorder* recorder)
+{
+	recorder->rbo->NextSubPass(VK_SUBPASS_CONTENTS_INLINE);
 }
 
 void BindGraphicsPipelineCmd(CommandRecorder* recorder, EntryHandle pipelineHandle)
@@ -2420,12 +2431,12 @@ int CreateDriverGraphicsPipeline(RHIDevice* device,
 	for (; pipelinesCreated < sampleCount; pipelinesCreated++)
 	{
 		int msaaLevel = (1 << (lowSample + pipelinesCreated));
-		if (msaaLevel > info->stateInfo->sampleCountHigh) break;
+		if (msaaLevel > info->stateInfo->sampleCountHigh) msaaLevel = info->stateInfo->sampleCountHigh;
 
 		pipelineBuilder->CreateMultiSampling((VkSampleCountFlagBits)msaaLevel);
 		pipelineBuilder->renderPass = device->device->GetRenderPass(info->renderPasses[pipelinesCreated]);
 
-		EntryHandle handle = pipelineBuilder->CreateGraphicsPipeline(info->layoutHandles, info->layoutCount, info->shaderHandles, info->shaderCount);
+		EntryHandle handle = pipelineBuilder->CreateGraphicsPipeline(info->layoutHandles, info->layoutCount, info->shaderHandles, info->shaderCount, info->subPassIndex);
 
 		if (EntryHandle() == handle)
 		{

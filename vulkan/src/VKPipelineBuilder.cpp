@@ -143,7 +143,8 @@ void VKGraphicsPipelineBuilder::CreateDepthStencil(VkCompareOp depthOp, bool dep
 EntryHandle VKGraphicsPipelineBuilder::CreateGraphicsPipeline(EntryHandle* descriptorlaysids,
 	size_t descriptorSetCount,
 	EntryHandle* shaderHandles,
-	size_t shaderCount)
+	size_t shaderCount,
+	uint32_t subPassIndex)
 {
 	VkPipeline graphicsPipeline;
 
@@ -188,7 +189,7 @@ EntryHandle VKGraphicsPipelineBuilder::CreateGraphicsPipeline(EntryHandle* descr
 	pipelineInfo.pDynamicState = &dynamicStateInfo;
 	pipelineInfo.layout = pipelineLayout;
 	pipelineInfo.renderPass = renderPass;
-	pipelineInfo.subpass = 0;
+	pipelineInfo.subpass = subPassIndex;
 
 	VkResult vkRes = VK_SUCCESS;
 

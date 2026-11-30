@@ -35,7 +35,8 @@ struct VKGraphicsPipelineBuilder : public VKPipelineBuilder
 	EntryHandle CreateGraphicsPipeline(EntryHandle* descriptorlaysids,
 		size_t descriptorSetCount,
 		EntryHandle* shaderHandles,
-		size_t shaderCount);
+		size_t shaderCount,
+		uint32_t subPassIndex);
 
 	void CreateDynamicStateInfo(VkDynamicState* states, uint32_t count);
 

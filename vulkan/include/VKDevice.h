@@ -110,6 +110,8 @@ struct RecordingBufferObject
 
 	void ResetQueries(EntryHandle poolIndex, uint32_t firstQuery, uint32_t queryCount);
 
+	void NextSubPass(VkSubpassContents contents);
+
 	VKCommandBuffer cbBufferHandler;
 	VKDevice* vkDeviceHandle;
 	VkPipelineLayout currLayout;

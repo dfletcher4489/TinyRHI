@@ -90,12 +90,11 @@ static int HandleVertexInput(char* fileData, int size, int currentLocation, Gene
 static int HandleBlendDetails(char* fileData, int size, int currentLocation, GenericPipelineStateInfo* stateInfo, Logger* scratchLogger);
 static int HandleBlendAttachment(char* fileData, int size, int currentLocation, GenericPipelineStateInfo* stateInfo, int blendAttachmentLocation, Logger* scratchLogger);
 
-
-
 static int ReadAttributesAttachments(char* fileData, int size, int currentLocation, unsigned long* hashes, int* stackSize, Logger* scratchLogger);
 static int HandleAttachment(char* fileData, int size, int currentLocation, ImageUsageFlags descType, AttachmentDescription* description, Logger* scratchLogger);
 static int HandleAttachmentDesc(char* fileData, int size, int currentLocation, AttachmentRenderPass* holder, Logger* scratchLogger);
 static int HandleAttachmentResource(char* fileData, int size, int currentLocation, AttachmentResource* resource, Logger* scratchLogger);
+static int HandleAttachmentSubPass(char* fileData, int size, int currentLocation, AttachmentRenderSubPass* subPass, Logger* scratchLogger);
 
 PipelineStage ConvertShaderStageToBarrierStage(ShaderStageType type)
 {
@@ -2266,11 +2265,10 @@ int CreateAttachmentGraphFromFile(StringView filename, AttachmentGraphsDescripto
 			{
 			case hash("Pass"):
 				currentHolder = &currentGraph->holders[holderCounter++];
-				currentHolder->subPassesCount = 0;
 				break;
 			case hash("SubPass"):
 				currentSubPass = &currentHolder->subPasses[subPassCounter++];
-				currentHolder->subPassesCount += 1;
+				stride = HandleAttachmentSubPass(dataStart, dataSize, curr, currentSubPass, outputLogger);
 				break;
 			case hash("ColorAttachment"):
 				stride = HandleAttachment(dataStart, dataSize, curr, ImageUsageFlagBits::COLOR_ATTACHMENT, &currentSubPass->descs[attachmentCounter], outputLogger);
@@ -2321,6 +2319,11 @@ int CreateAttachmentGraphFromFile(StringView filename, AttachmentGraphsDescripto
 			{
 			case hash("Pass"):
 			{
+				if (currentHolder)
+				{
+					currentHolder->subPassesCount = subPassCounter;
+				}
+
 				subPassCounter = 0;
 				currentHolder = nullptr;
 				break;
@@ -2663,6 +2666,100 @@ int HandleAttachmentResource(char* fileData, int size, int currentLocation, Atta
 	return charStride;
 }
 
+int HandleAttachmentSubPass(char* fileData, int size, int currentLocation, AttachmentRenderSubPass* subPass, Logger* scratchLogger)
+{
+	unsigned long hashes[6];
+
+	int attrSize = 0;
+
+	int charStride = ReadAttributesAttachments(fileData, size, currentLocation, hashes, &attrSize, scratchLogger);
+
+	if (charStride < 0)
+		return charStride;
+
+	int stackIter = 0;
+
+	int retCode = 0;
+
+	subPass->attachmentCount = 0;
+	subPass->colorCount = 0;
+	subPass->depthStencilCount = 0;
+	subPass->resolveCount = 0;
+	subPass->srcSubPassIndex = RENDERPASSNOWAITINDEX;
+	subPass->srcAction = 0;
+	subPass->dstAction = 0;
+	subPass->srcStage = 0;
+	subPass->dstStage = 0;
+
+	while (attrSize > stackIter)
+	{
+		unsigned long code = hashes[stackIter];
+		unsigned long codeV = hashes[stackIter + 1];
+
+		switch (code)
+		{
+		case hash("srcIndex"):
+		{
+			subPass->srcSubPassIndex = (int)codeV;
+			break;
+		}
+		case hash("srcStageAction"):
+		{
+			switch (codeV)
+			{
+			case hash("colorWrite"):
+				subPass->srcStage = StageBits::COLOR_OUTPUT;
+				subPass->srcAction = BarrierActionBits::COLOR_WRITE;
+				break;
+			case hash("depthWrite"):
+				subPass->srcStage = StageBits::EARLY_FRAGMENT_TEST;
+				subPass->srcAction = BarrierActionBits::DEPTH_WRITE;
+				break;
+			case hash("colorDepthWrite"):
+				subPass->srcStage = StageBits::COLOR_OUTPUT | StageBits::EARLY_FRAGMENT_TEST;
+				subPass->srcAction = BarrierActionBits::COLOR_WRITE | BarrierActionBits::DEPTH_WRITE;
+				break;
+			default:
+				scratchLogger->AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("Invalid SubPass Source Stage Action"));
+				retCode = -1;
+				break;
+			}
+			break;
+		}
+		case hash("dstStageAction"):
+		{
+			switch (codeV)
+			{
+			case hash("colorWrite"):
+				subPass->dstStage = StageBits::COLOR_OUTPUT;
+				subPass->dstAction = BarrierActionBits::COLOR_WRITE;
+				break;
+			case hash("depthWrite"):
+				subPass->dstStage = StageBits::EARLY_FRAGMENT_TEST;
+				subPass->dstAction = BarrierActionBits::DEPTH_WRITE;
+				break;
+			case hash("colorDepthWrite"):
+				subPass->dstStage = StageBits::COLOR_OUTPUT | StageBits::EARLY_FRAGMENT_TEST;
+				subPass->dstAction = BarrierActionBits::COLOR_WRITE | BarrierActionBits::DEPTH_WRITE;
+				break;
+			default:
+				scratchLogger->AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("Invalid SubPass Destination Stage Action"));
+				retCode = -1;
+				break;
+			}
+			break;
+		}
+		}
+
+		if (retCode)
+			return retCode;
+
+		stackIter += 2;
+	}
+
+	return charStride;
+}
+
 int ReadAttributesAttachments(char* fileData, int size, int currentLocation, unsigned long* hashes, int* stackSize, Logger* scratchLogger)
 {
 	int hashableCount = 0;
@@ -2707,6 +2804,8 @@ int ReadAttributesAttachments(char* fileData, int size, int currentLocation, uns
 		case hash("dstLayout"):
 		case hash("format"):
 		case hash("msaa"):
+		case hash("srcStageAction"):
+		case hash("dstStageAction"):
 		{
 			attrValRetCode = ReadAttributeValueHash(fileData, size, currentLocation + charCount, &hashes[hashableCount + 1], scratchLogger);
 
@@ -2717,6 +2816,7 @@ int ReadAttributesAttachments(char* fileData, int size, int currentLocation, uns
 
 			break;
 		}
+		case hash("srcIndex"):
 		case hash("resource"):
 		//case hash("height"):
 		//case hash("width"):

@@ -10,13 +10,13 @@ struct VKRenderPassBuilder
 		VkSampleCountFlagBits sampleCount, VkAttachmentLoadOp loadOp,
 		VkAttachmentStoreOp storeOp, VkAttachmentLoadOp stencilLoadOp,
 		VkAttachmentStoreOp stencilStoreOp, VkImageLayout initialLayout,
-		VkImageLayout finalLayout, uint32_t binding, uint32_t insertionIndex);
+		VkImageLayout finalLayout, uint32_t binding);
 
 	void CreateSubPassDependency(uint32_t srcSubpass, uint32_t dstSubpass,
 		VkPipelineStageFlags srcStageMask, VkAccessFlags srcAccessFlags,
 		VkPipelineStageFlags dstStageMask, VkAccessFlags dstAccessFlags);
 
-	void CreateSubPassDescription(VkPipelineBindPoint bindPoint, uint32_t numberOfColorAttachments, uint32_t numberResolveAttachments, uint32_t numberDepthStencilAttachments);
+	void CreateSubPassDescription(VkPipelineBindPoint bindPoint, uint32_t attachmentOffset, uint32_t numberOfColorAttachments, uint32_t numberResolveAttachments, uint32_t numberDepthStencilAttachments);
 
 	void CreateInfo();
 

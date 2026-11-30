@@ -1109,7 +1109,7 @@ struct AttachmentResourceInstance
 
 struct AttachmentRenderPassInstance
 {
-	AttachmentInstance attachInst[MAX_RENDER_SUBPASSES][MAX_RENDER_PASS_DESCRIPTIONS];
+	AttachmentInstance attachInst[MAX_RENDER_PASS_DESCRIPTIONS];
 	int subPassesCount;
 	int attachInstCount;
 	int maxSampleCount;
@@ -1220,6 +1220,7 @@ struct GraphicsPipelineCreationInfo
 	uint32_t templateCount;
 	uint32_t constantRangeCount;
 	uint32_t renderPassMaxSampleCount;
+	uint32_t subPassIndex;
 };
 
 struct ComputePipelineCreationInfo

@@ -278,9 +278,9 @@ int InitGraphicsRuntime()
         return -1;
     }
 
-    GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 0, 1, { CLEARDEPTH, {1.0, 0} });
-    GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-    GlobalRenderer::gRenderInstance.CreateFrameBuffer(basicGraphInstance, 0, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
+    GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 1, { CLEARDEPTH, {1.0, 0} });
+    GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+    GlobalRenderer::gRenderInstance.CreateFrameBuffer(basicGraphInstance, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
 
     GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(basicGraphInstance, 0, 0);
 
@@ -321,8 +321,9 @@ int InitGraphicsRuntime()
 
     std::array frameGraphs = { basicGraphInstance };
     std::array frameRenderPassSelection = { 0 };
+    std::array frameRenderSubPassSelection = { 0 };
 
-    pipelineHandle = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandle, pdsHandle, frameGraphs.data(), frameRenderPassSelection.data(), 1);
+    pipelineHandle = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandle, pdsHandle, frameGraphs.data(), frameRenderPassSelection.data(), frameRenderSubPassSelection.data(), 1);
 
     if (GeneratedPipelineInstanceIndex() == pipelineHandle)
     {
@@ -983,9 +984,9 @@ int main(int argc, const char** argv)
                 return -1;
             }
 
-            GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 0, 1, { CLEARDEPTH, {1.0, 0} });
-            GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
-            GlobalRenderer::gRenderInstance.CreateFrameBuffer(basicGraphInstance, 0, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
+            GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 1, { CLEARDEPTH, {1.0, 0} });
+            GlobalRenderer::gRenderInstance.BindResourceToAttachmnent(basicGraphInstance, 0, 0, { CLEARCOLOR, {0.0, 0.0, 0.0, 0.0} });
+            GlobalRenderer::gRenderInstance.CreateFrameBuffer(basicGraphInstance, 0, RenderPassType::SWAPCHAIN_IMAGE_COUNT);
 
             continue;
         }

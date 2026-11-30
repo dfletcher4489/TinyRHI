@@ -27,7 +27,7 @@ void VKRenderPassBuilder::CreateAttachment(VkImageLayout imageReferenceLayout, V
 	VkSampleCountFlagBits sampleCount, VkAttachmentLoadOp loadOp,
 	VkAttachmentStoreOp storeOp, VkAttachmentLoadOp stencilLoadOp,
 	VkAttachmentStoreOp stencilStoreOp, VkImageLayout initialLayout,
-	VkImageLayout finalLayout, uint32_t binding, uint32_t insertionIndex)
+	VkImageLayout finalLayout, uint32_t binding)
 {
 	VkAttachmentDescription attachmentDescription{};
 	attachmentDescription.format = format;
@@ -44,7 +44,7 @@ void VKRenderPassBuilder::CreateAttachment(VkImageLayout imageReferenceLayout, V
 	attachmentRef.layout = imageReferenceLayout;
 
 	attachments[binding] = attachmentDescription;
-	references[insertionIndex] = attachmentRef;
+	references[binding] = attachmentRef;
 }
 
 void VKRenderPassBuilder::CreateSubPassDependency(uint32_t srcSubpass, uint32_t dstSubpass,
@@ -61,7 +61,7 @@ void VKRenderPassBuilder::CreateSubPassDependency(uint32_t srcSubpass, uint32_t 
 	subpassDependencies[subpassdepcounter++] = dependency;
 }
 
-void VKRenderPassBuilder::CreateSubPassDescription(VkPipelineBindPoint bindPoint, uint32_t numberOfColorAttachments, uint32_t numberResolveAttachments, uint32_t numberDepthStencilAttachments)
+void VKRenderPassBuilder::CreateSubPassDescription(VkPipelineBindPoint bindPoint, uint32_t attachmentOffset, uint32_t numberOfColorAttachments, uint32_t numberResolveAttachments, uint32_t numberDepthStencilAttachments)
 {
 	VkSubpassDescription subpass{};
 
@@ -70,10 +70,10 @@ void VKRenderPassBuilder::CreateSubPassDescription(VkPipelineBindPoint bindPoint
 	if (numberOfColorAttachments)
 	{
 		subpass.colorAttachmentCount = numberOfColorAttachments;
-		subpass.pColorAttachments = &references[0];
+		subpass.pColorAttachments = &references[attachmentOffset];
 	}
 	
-	uint32_t offset = numberOfColorAttachments;
+	uint32_t offset = numberOfColorAttachments + attachmentOffset;
 
 	if (numberDepthStencilAttachments)
 		subpass.pDepthStencilAttachment = &references[offset];
@@ -83,8 +83,7 @@ void VKRenderPassBuilder::CreateSubPassDescription(VkPipelineBindPoint bindPoint
 	if (numberResolveAttachments)
 		subpass.pResolveAttachments = &references[offset];
 
-	if (0)
-		subpass.pInputAttachments = nullptr;
+	subpass.pInputAttachments = nullptr;
 
 	subpassDescription[subpassdesccounter++] = subpass;
 }

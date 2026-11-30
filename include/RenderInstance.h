@@ -180,7 +180,7 @@ struct RenderInstance
 
 	RenderShaderGraphIndex CreateShaderGraphInstance(RenderDeviceIndex deviceSelection, StringView shaderGraphLayouts);
 
-	GeneratedPipelineInstanceIndex CreateGraphicRenderStateObject(RenderShaderGraphIndex shaderGraphIndex, GenericRenderPipelineInfoIndex pipelineDescriptionIndex, AttachmentGraphInstanceIndex* frameGraphAttachments, int* perFrameRenderPassSelection, int frameGraphCount);
+	GeneratedPipelineInstanceIndex CreateGraphicRenderStateObject(RenderShaderGraphIndex shaderGraphIndex, GenericRenderPipelineInfoIndex pipelineDescriptionIndex, AttachmentGraphInstanceIndex* frameGraphAttachments, int* perFrameRenderPassSelection, int* perFramePerRenderPassSubPassSelection, int frameGraphCount);
 	GeneratedPipelineInstanceIndex CreateComputePipelineStateObject(RenderShaderGraphIndex shaderGraphIndex);
 
 	void ResetCommandList(GPUCommandStreamIndex commandStreamIndex);
@@ -286,9 +286,9 @@ struct RenderInstance
 
 	int CreateSwapChainAttachment(AttachmentGraphLayoutIndex graphIndex, int resourceIndex, SwapChainIndex swapChainIndex, DeviceSlabAllocator* imageAllocator, ImageMemoryIndex imageMemoryPoolIndex);
 
-	int BindResourceToAttachmnent(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, int subPassIndex, int resourceIndex, AttachmentClear clear);
+	int BindResourceToAttachmnent(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, int resourceIndex, AttachmentClear clear);
 
-	int CreateFrameBuffer(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, int subPassIndex, RenderPassType rpType);
+	int CreateFrameBuffer(AttachmentGraphInstanceIndex graphIndex, int renderPassIndex, RenderPassType rpType);
 
 	void DestroyPhysicalDeviceIndices(RenderPhysicalDeviceIndex handle);
 	void DestroyLogicalDeviceIndices(RenderDeviceIndex handle);
@@ -470,6 +470,8 @@ void SetViewportCmd(CommandRecorder* recorder, EntryHandle renderTargetIndex, fl
 void SetScissorCmd(CommandRecorder* recorder, int32_t x, int32_t y, uint32_t width, uint32_t height);
 
 void SetScissorCmd(CommandRecorder* recorder, EntryHandle renderTargetIndex);
+
+void NextSubPass(CommandRecorder* recorder);
 
 void BindGraphicsPipelineCmd(CommandRecorder* recorder, EntryHandle pipelineHandle);
 

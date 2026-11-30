@@ -581,6 +581,11 @@ void RecordingBufferObject::ResetQueries(EntryHandle poolIndex, uint32_t firstQu
 	vkCmdResetQueryPool(cbBufferHandler.buffer, poolHandle, firstQuery, queryCount);
 }
 
+void RecordingBufferObject::NextSubPass(VkSubpassContents contents)
+{
+	vkCmdNextSubpass(cbBufferHandler.buffer, contents);
+}
+
 static size_t FindQueueManagerByCapapbilites(QueueManager* managers, size_t managerSize, uint32_t capabilities)
 {
 	size_t i = 0;

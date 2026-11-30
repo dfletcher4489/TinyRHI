@@ -84,6 +84,8 @@ enum BarrierActionBits
 	READ_INDIRECT_COMMAND = 16,
 	TRANSFER_WRITE_DATA_RESOURCE = 32,
 	READ_INDEX_INPUT = 64,
+	COLOR_WRITE = 128,
+	DEPTH_WRITE = 256
 };
 
 enum StageBits
@@ -96,7 +98,9 @@ enum StageBits
 	INDIRECT_DRAW_BARRIER = 32,
 	TRANSFER_BARRIER = 64,
 	INDEX_INPUT_BARRIER = 128,
-	END_OF_PIPE = 256
+	END_OF_PIPE = 256,
+	COLOR_OUTPUT = 512,
+	EARLY_FRAGMENT_TEST = 1024
 };
 
 typedef int BarrierAction;
@@ -341,6 +345,7 @@ enum class RenderPassType
 };
 
 struct AttachmentGraphsDescriptor;
+struct AttachmentRenderSubPass;
 struct AttachmentRenderPass;
 struct AttachmentGraph;
 
@@ -352,8 +357,7 @@ struct AttachmentGraph;
 #define MAX_SAMPLE_COUNT_LEVEL 4
 #define MAX_SAMPLE_COUNT (1 << MAX_SAMPLE_COUNT_LEVEL)
 
-#define RENDERPASSFLAGSISSEPARATERENDERPASS 0x1
-#define RENDERPASSFLAGSISSEPARATESUBPASS 0x2
+#define RENDERPASSNOWAITINDEX (int)~0
 
 struct AttachmentRenderSubPass
 {
@@ -361,6 +365,11 @@ struct AttachmentRenderSubPass
 	int resolveCount;
 	int depthStencilCount;
 	int colorCount;
+	int srcSubPassIndex;
+	PipelineStage srcStage;
+	PipelineStage dstStage;
+	BarrierAction srcAction;
+	BarrierAction dstAction;
 	AttachmentDescription descs[MAX_RENDER_PASS_DESCRIPTIONS];
 };
 

@@ -3,6 +3,7 @@
 #include "Camera.h"
 #include "CommonRenderTypes.h"
 #include "logger/Logger.h"
+#include "ModelLoader.h"
 #include "RenderInstance.h"
 #include "OSMemory.h"
 #include "OSTime.h"
@@ -4404,6 +4405,8 @@ int CreateSkyBox()
 
 int ApplicationLoop::InitializeRuntime()
 {
+	LoadGLBModel(STRING_VIEW_FROM_LITERAL("sphere.glb"), nullptr, nullptr);
+
 	queueSema.Create();
 
 	threadHandle = ThreadManager::LaunchOSBackgroundThread(ScanSTDIN, &stopThreadServer);

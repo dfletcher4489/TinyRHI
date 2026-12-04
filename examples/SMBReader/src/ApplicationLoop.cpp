@@ -4405,7 +4405,9 @@ int CreateSkyBox()
 
 int ApplicationLoop::InitializeRuntime()
 {
-	LoadGLBModel(STRING_VIEW_FROM_LITERAL("sphere.glb"), nullptr, nullptr);
+	ModelData* data;
+
+	LoadGLBModel(STRING_VIEW_FROM_LITERAL("sphere.glb"), &GlobaScratchAllocator, &data);
 
 	queueSema.Create();
 

@@ -14,4 +14,4 @@ struct ModelData
 	int modelVertexComponents;
 };
 
-int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData* modelData);
+int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** modelData);

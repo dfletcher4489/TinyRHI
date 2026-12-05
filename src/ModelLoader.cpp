@@ -30,7 +30,7 @@ struct GLBCursor
 	int fetchSize;
 };
 
-#define JSON_MAX_STRING_INPUT 256
+#define JSON_MAX_STRING_INPUT 260
 
 enum JSONType
 {
@@ -42,6 +42,9 @@ enum JSONType
 	VALUE = 32,
 	INTEGER_TYPE = 64,
 	FLOAT_TYPE = 128,
+	BOOLEAN_FALSE = 256,
+	BOOLEAN_TRUE = 512,
+	NULL_TYPE = 1024
 };
 
 struct JSONStringView
@@ -53,7 +56,7 @@ struct JSONStringView
 union JSONParseNumericType
 {
 	double f;
-	int32_t i;
+	int64_t i;
 };
 
 struct JSONParseItem
@@ -68,18 +71,17 @@ struct JSONParseItem
 
 struct JSONParseCreateNumberFSM
 {
-	bool parsingNumber = false;
-	int32_t currentNumber = 0;
+	int64_t currentNumber = 0;
 	double currentMultiplicand = 0.1;
 	double currentFloat = 0.0;
+	bool parsingNumber = false;
 	bool isNegative = false;
 };
 
 struct JSONParseTraversalFSM
 {
 	JSONParseItem head{};
-	JSONParseItem* currValPrev = &head;
-	JSONParseItem** currValPrevNext = &head.next;
+	JSONParseItem* traversalPrev = &head;
 };
 
 #define MAX_GLTF_SCENES 4
@@ -131,9 +133,9 @@ struct GLTFRoot
 	GLTFAccessorData accessors[MAX_ACCESSORS];
 };
 
-static constexpr unsigned long hash(const char* str)
+static constexpr uint32_t hash(const char* str)
 {
-	unsigned long hash = 5381;
+	uint32_t hash = 5381;
 	int c;
 
 	while (c = *str++) {
@@ -144,19 +146,17 @@ static constexpr unsigned long hash(const char* str)
 	return hash;
 }
 
-static int JSONParseReadAndHashString(GLBCursor* cursor, unsigned long* hashCode, JSONStringView* strView);
+static int JSONParseReadAndHashString(GLBCursor* cursor, uint32_t* hashCode, JSONStringView* strView);
 static int GLBCursorRead(GLBCursor* cursor, uint32_t cursorReadSize, char* buffer);
 static int JSONParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch);
 static void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONParseItem* element);
-static void JSONParseAddNewItem(JSONParseTraversalFSM* fsm, JSONParseItem* newItem, uint32_t type);
+static void JSONParseAddNewItem(JSONParseTraversalFSM* fsm, JSONParseItem* newItem, uint32_t type, uint32_t hash, JSONParseNumericType numeric);
 static void JSONParsePrintType(uint32_t type);
 
 static int BinaryParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch);
 static int ReadGLBScenes(GLBCursor* cursor, GLTFRoot* root);
-static int ReadStringValue(GLBCursor* cursor, JSONStringView* stringView);
-static int ReadArrayValue(GLBCursor* cursor, int* arrayValues, int max);
 static int ReadGLBNodes(GLBCursor* cursor, GLTFRoot* root);
-static int ReadGLBMeshes(GLBCursor* cursor, uint32_t chunkEnd, GLTFRoot* root);
+static int ReadGLBMeshes(GLBCursor* cursor, GLTFRoot* root);
 
 int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** modelData)
 {
@@ -233,8 +233,6 @@ cleanup:
 	return returnCode;
 }
 
-
-
 int JSONParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch)
 {
 	int cursorReadErr = 0;
@@ -243,9 +241,11 @@ int JSONParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch)
 
 	uint32_t currPtr = start;
 
+	uint32_t end = (start + chunkSize) - 1;
+
 	uint32_t type = 0;
 
-	unsigned long hashcode = 0;
+	uint32_t hashcode = 0;
 
 	JSONParseCreateNumberFSM createNumberFSM{};
 
@@ -253,7 +253,9 @@ int JSONParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch)
 
 	JSONStringView view{};
 
-	while (((start + chunkSize)-1) >= currPtr)
+	char scratchString[5]{};
+
+	while (end >= currPtr)
 	{
 		char idiom = 0;
 
@@ -272,84 +274,76 @@ int JSONParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch)
 
 			type = START_OBJECT;
 
-			if (traversalFSM.currValPrev->type & KEY)
+			if (traversalFSM.traversalPrev->type & KEY)
 			{
 				type |= VALUE;
 			}
 
-			JSONParseAddNewItem(&traversalFSM, newItem, type);
+			JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
 
 			break;
 		}
 		case '}':
 		{
-			JSONParseCreateNumber(&createNumberFSM, traversalFSM.currValPrev);
+			JSONParseCreateNumber(&createNumberFSM, traversalFSM.traversalPrev);
 
 			JSONParseItem* newItem = (JSONParseItem*)scratch->Allocate(sizeof(JSONParseItem), alignof(JSONParseItem));
 
 			type = END_OBJECT;
 
-			JSONParseAddNewItem(&traversalFSM, newItem, type);
+			JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
 
 			break;
 		}
 		case ':':
 		{
-			traversalFSM.currValPrev->type |= KEY;
-			traversalFSM.currValPrev->type &= ~VALUE;
+			traversalFSM.traversalPrev->type |= KEY;
+			traversalFSM.traversalPrev->type &= ~VALUE;
 			break;
 		}
 		case ',':
 		{
-			JSONParseCreateNumber(&createNumberFSM, traversalFSM.currValPrev);
+			JSONParseCreateNumber(&createNumberFSM, traversalFSM.traversalPrev);
 			break;
 		}
 		case '[':
 		{
 			JSONParseItem* newItem = (JSONParseItem*)scratch->Allocate(sizeof(JSONParseItem), alignof(JSONParseItem));
 
-			type = START_OF_ARRAY;
+			type = START_OF_ARRAY | VALUE;
 
-			if (traversalFSM.currValPrev->prev && traversalFSM.currValPrev->prev->type & KEY)
-			{
-				type |= VALUE;
-			}
-
-			JSONParseAddNewItem(&traversalFSM, newItem, type);
+			JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
 
 			break;
 		}
 		case ']':
 		{
-			JSONParseCreateNumber(&createNumberFSM, traversalFSM.currValPrev);
+			JSONParseCreateNumber(&createNumberFSM, traversalFSM.traversalPrev);
 
 			JSONParseItem* newItem = (JSONParseItem*)scratch->Allocate(sizeof(JSONParseItem), alignof(JSONParseItem));
 
 			type = END_OF_ARRAY;
 
-			JSONParseAddNewItem(&traversalFSM, newItem, type);
+			JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
 
 			break;
 		}
 		case '\"':
 		{
-		
 			JSONParseReadAndHashString(cursor, &hashcode, &view);
 
 			JSONParseItem* newItem = (JSONParseItem*)scratch->Allocate(sizeof(JSONParseItem), alignof(JSONParseItem));
 
-			newItem->hashCode = hashcode;
-
 			type = VALUE;
 
-			char* strData = (char*)scratch->Allocate(sizeof(char) * view.charLength + 1);
+			char* strData = (char*)scratch->Allocate(sizeof(char) * view.charLength);
 
-			memcpy(strData, view.text, view.charLength + 1);
+			memcpy(strData, view.text, view.charLength);
 
 			newItem->view.charCount = view.charLength;
 			newItem->view.stringData = strData;
 
-			JSONParseAddNewItem(&traversalFSM, newItem, type);
+			JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
 
 			break;
 		}
@@ -364,20 +358,39 @@ int JSONParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch)
 			{
 				JSONParseItem* newItem = (JSONParseItem*)scratch->Allocate(sizeof(JSONParseItem), alignof(JSONParseItem));
 
-				newItem->numericType.f = 0.0;
-
 				type = FLOAT_TYPE | VALUE;
 
-				JSONParseAddNewItem(&traversalFSM, newItem, type);
+				JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
 			}
 			else
 			{
-				traversalFSM.currValPrev->type &= ~INTEGER_TYPE;
-				traversalFSM.currValPrev->type |= FLOAT_TYPE;
+				traversalFSM.traversalPrev->type &= ~INTEGER_TYPE;
+				traversalFSM.traversalPrev->type |= FLOAT_TYPE;
 			}
 
 			createNumberFSM.parsingNumber = true;
 
+			break;
+		}
+		case 'e':
+		{
+			if (createNumberFSM.parsingNumber)
+			{
+				traversalFSM.traversalPrev->type &= ~INTEGER_TYPE;
+				traversalFSM.traversalPrev->type |= FLOAT_TYPE;
+			}
+			break;
+		}
+		case 't':
+		{
+			break;
+		}
+		case 'f':
+		{
+			break;
+		}
+		case 'n':
+		{
 			break;
 		}
 		default:
@@ -390,18 +403,16 @@ int JSONParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch)
 
 					type = INTEGER_TYPE | VALUE;
 
-					JSONParseAddNewItem(&traversalFSM, newItem, type);
-
-					newItem->numericType.f = 0.0;
+					JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
 				}
 
 				createNumberFSM.parsingNumber = true;
 
-				if (traversalFSM.currValPrev->type & INTEGER_TYPE)
+				if (traversalFSM.traversalPrev->type & INTEGER_TYPE)
 				{
-					createNumberFSM.currentNumber = (createNumberFSM.currentNumber * 10) + (int32_t)(idiom - '0');
+					createNumberFSM.currentNumber = (createNumberFSM.currentNumber * 10) + (int64_t)(idiom - '0');
 				}
-				else if (traversalFSM.currValPrev->type & FLOAT_TYPE)
+				else if (traversalFSM.traversalPrev->type & FLOAT_TYPE)
 				{
 					createNumberFSM.currentFloat += (createNumberFSM.currentMultiplicand * (double)(idiom - '0'));
 
@@ -426,7 +437,7 @@ int JSONParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch)
 
 		if (next->type & INTEGER_TYPE)
 		{
-			printf("ui : %d\n", next->numericType.i);
+			printf("ui : %lld\n", next->numericType.i);
 		}
 		else if (next->type & FLOAT_TYPE)
 		{
@@ -504,81 +515,6 @@ int ReadGLBScenes(GLBCursor* cursor, GLTFRoot* root)
 	root->sceneCount = currentScene;
 
 	return 0;
-}
-
-int ReadArrayValue(GLBCursor* cursor, int* arrayValues, int max)
-{
-	char openArrayForParsingState = 1;
-	int err = 0;
-	int currentArrayElement = 0;
-	int currentNumber = 0;
-	while (openArrayForParsingState)
-	{
-		char idiom;
-
-		err = GLBCursorRead(cursor, sizeof(char), &idiom);
-
-		if (err < 0)
-		{
-			return -1;
-		}
-
-		switch (idiom)
-		{
-		case ',':
-		{
-			if (currentArrayElement < max)
-			{
-				arrayValues[currentArrayElement] = currentNumber;
-				currentArrayElement++;
-			}
-			currentNumber = 0;
-			break;
-		}
-		case ']':
-		{
-			openArrayForParsingState = 0;
-			break;
-		}
-		default:
-			if (isdigit((int)idiom))
-			{
-				currentNumber = (currentNumber * 10) + (int)(idiom - '0');
-			}
-			break;
-		}
-	}
-
-	return 0;
-}
-
-int ReadStringValue(GLBCursor* cursor, JSONStringView* stringView)
-{
-	int strCounter = 0;
-
-	int err = 0;
-
-	err = GLBCursorRead(cursor, sizeof(char), &stringView->text[strCounter]);
-
-	if (stringView->text[strCounter] != '\"' || err != 0)
-	{
-		return -1;
-	}
-
-	do
-	{
-		err = GLBCursorRead(cursor, sizeof(char), &stringView->text[strCounter]);
-	} 
-	while (stringView->text[strCounter++] != '\"' && err == 0);
-
-	if (err)
-	{
-		return -1;
-	}
-
-	stringView->charLength = strCounter - 1;
-
-	return strCounter+1;
 }
 
 int ReadGLBNodes(GLBCursor* cursor, GLTFRoot* root)
@@ -748,17 +684,21 @@ int ReadGLBMeshes(GLBCursor* cursor, uint32_t chunkEnd, GLTFRoot* root)
 }
 */
 
-void JSONParseAddNewItem(JSONParseTraversalFSM* fsm, JSONParseItem* newItem, uint32_t type)
+void JSONParseAddNewItem(JSONParseTraversalFSM* fsm, JSONParseItem* newItem, uint32_t type, uint32_t hash, JSONParseNumericType numeric)
 {
 	newItem->type = type;
 
-	*(fsm->currValPrevNext) = newItem;
+	newItem->hashCode = hash;
 
-	newItem->prev = fsm->currValPrev;
+	newItem->numericType = numeric;
 
-	fsm->currValPrev = newItem;
+	newItem->next = nullptr;
 
-	fsm->currValPrevNext = &newItem->next;
+	newItem->prev = fsm->traversalPrev;
+
+	fsm->traversalPrev->next = newItem;
+
+	fsm->traversalPrev = newItem;
 }
 
 void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONParseItem* element)
@@ -774,7 +714,7 @@ void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONParseItem* element
 				element->numericType.i *= -1;
 			}
 		}
-		else
+		else if (element->type & FLOAT_TYPE)
 		{
 			element->numericType.f = (double)fsm->currentNumber + fsm->currentFloat;
 
@@ -783,21 +723,51 @@ void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONParseItem* element
 				element->numericType.f *= -1.0;
 			}
 		}
+
+		*fsm = {};
+	}
+}
+
+int JSONParseReadAndHashString(GLBCursor* cursor, uint32_t* hashCode, JSONStringView* strView)
+{
+	int strCounter = 0;
+
+	int err = 0;
+
+	do
+	{
+		err = GLBCursorRead(cursor, sizeof(char), &strView->text[strCounter]);
+	} while (strView->text[strCounter++] != '\"' && !err && strCounter < JSON_MAX_STRING_INPUT-1);
+
+	if (err)
+	{
+		return -1;
 	}
 
-	*fsm = {};
+	strView->text[strCounter - 1] = '\0';
+
+	*hashCode = hash(strView->text);
+
+	strView->charLength = strCounter;
+
+	return strCounter;
 }
+
+#define PRINT_TYPE_END_OR_CONT(type, mask) ((type) & ~(mask)) ? "| " : "\n"
 
 void JSONParsePrintType(uint32_t type)
 {
-	if (type & START_OBJECT) printf("Start Object %s", (type & ~(END_OBJECT-1)) ? "| " : "\n");
-	if (type & END_OBJECT) printf("End Object %s", (type & ~(START_OF_ARRAY-1)) ? "| " : "\n");
-	if (type & START_OF_ARRAY) printf("Start Array %s", (type & ~(END_OF_ARRAY-1)) ? "| " : "\n");
-	if (type & END_OF_ARRAY) printf("End Array %s", (type & ~(KEY-1)) ? "| " : "\n");
-	if (type & KEY) printf("Key %s", (type & ~(VALUE-1)) ? "| " : "\n");
-	if (type & VALUE) printf("Value %s", (type & ~(INTEGER_TYPE-1)) ? "| " : "\n");
-	if (type & INTEGER_TYPE) printf("Integer\n");
-	if (type & FLOAT_TYPE) printf("Float\n");
+	if (type & START_OBJECT)		 printf("Start Object %s", PRINT_TYPE_END_OR_CONT(type, END_OBJECT - 1));
+	if (type & END_OBJECT)			 printf("End Object %s", PRINT_TYPE_END_OR_CONT(type, START_OF_ARRAY - 1));
+	if (type & START_OF_ARRAY)		 printf("Start Array %s", PRINT_TYPE_END_OR_CONT(type, END_OF_ARRAY - 1));
+	if (type & END_OF_ARRAY)		 printf("End Array %s", PRINT_TYPE_END_OR_CONT(type, KEY - 1));
+	if (type & KEY)					 printf("Key %s", PRINT_TYPE_END_OR_CONT(type, VALUE - 1));
+	if (type & VALUE)				 printf("Value %s", PRINT_TYPE_END_OR_CONT(type, INTEGER_TYPE - 1));
+	if (type & INTEGER_TYPE)		 printf("Integer\n");
+	else if (type & FLOAT_TYPE)      printf("Float\n");
+	else if (type & BOOLEAN_FALSE)   printf("False\n");
+	else if (type & BOOLEAN_TRUE)    printf("True\n");
+	else if (type & NULL_TYPE)       printf("Null\n");
 }
 
 int GLBCursorRead(GLBCursor* cursor, uint32_t cursorReadSize, char* buffer)
@@ -845,30 +815,4 @@ int GLBCursorRead(GLBCursor* cursor, uint32_t cursorReadSize, char* buffer)
 	}
 
 	return 0;
-}
-
-int JSONParseReadAndHashString(GLBCursor* cursor, unsigned long* hashCode, JSONStringView* strView)
-{
-	int strCounter = 0;
-
-	int err = 0;
-
-	do
-	{
-		err = GLBCursorRead(cursor, sizeof(char), &strView->text[strCounter]);
-	} 
-	while (strView->text[strCounter++] != '\"' && err == 0);
-
-	if (err)
-	{
-		return -1;
-	}
-
-	strView->text[strCounter - 1] = '\0';
-
-	*hashCode = hash(strView->text);
-
-	strView->charLength = strCounter;
-
-	return strCounter;
 }

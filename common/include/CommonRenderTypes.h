@@ -72,7 +72,9 @@ enum class ComponentFormatType
 	R32G32_SINT = 8,
 	R8G8_UINT = 9,
 	R16G16_SINT = 10,
-	R16G16B16_SINT = 11
+	R16G16B16_SINT = 11,
+	R16_UINT = 12,
+	R16_SINT = 13,
 };
 
 enum BarrierActionBits

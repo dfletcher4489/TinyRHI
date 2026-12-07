@@ -1,7 +1,6 @@
 #include "ModelLoader.h"
 
-#include "CommonRenderTypes.h"
-#include "math/MathTypes.h"
+#include <array>
 
 #include <ctype.h>
 #include <stdio.h>
@@ -137,6 +136,7 @@ struct GLTFRoot
 	int nodesCount;
 	int meshCount;
 	int defaultScene;
+	uint32_t currentBufferBeingLoaded;
 	StringView* sceneNames[MAX_GLTF_SCENES];
 	int sceneNodes[MAX_GLTF_SCENES][MAX_GLTF_SCENE_NODES];
 	int sceneNodeCounts[MAX_GLTF_SCENES];
@@ -172,7 +172,7 @@ static void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONToken* elem
 static void JSONParseAddNewItem(JSONParseTraversalFSM* fsm, JSONToken* newItem, uint32_t type, uint32_t hash, JSONParseNumericType numeric);
 static void JSONParsePrintType(uint32_t type);
 
-static int BinaryParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch);
+static int LoadGLBData(GLBCursor* cursor, uint32_t chunkSize, ModelData* outData, GLTFRoot* root, Allocator* scratch);
 
 static int ReadGLBParsedJSON(JSONToken* head, GLTFRoot* root);
 
@@ -201,6 +201,8 @@ int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** m
 	JSONToken* head = nullptr;
 
 	GLBCursor cursor;
+
+	ModelData* outPtr = nullptr;
 
 	int fileRet = OSOpenFile(fileName.stringData, fileName.charCount, READ, &handle);
 
@@ -242,10 +244,16 @@ int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** m
 			{
 				returnCode = ReadGLBParsedJSON(head, &root);
 			}
+
+			if (!returnCode)
+			{
+				outPtr = (ModelData*)scratchAllocator->Allocate(sizeof(ModelData) * root.meshCount);
+			}
+
 			break;
 		}
 		case GLB_BINARY_CHUNK:
-			returnCode = BinaryParseGLB(&cursor, currentHeader.chunkLength, scratchAllocator);
+			returnCode = LoadGLBData(&cursor, currentHeader.chunkLength, outPtr, &root, scratchAllocator);
 			break;
 		default:
 			goto cleanup;
@@ -258,6 +266,8 @@ int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** m
 
 		binaryCount -= currentHeader.chunkLength;
 	}
+
+	*modelData = outPtr;
 
 	returnCode = 0;
 
@@ -553,8 +563,167 @@ int ReadGLBParsedJSON(JSONToken* head, GLTFRoot* root)
 	return retCode;
 }
 
-int BinaryParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch)
+int LoadGLBData(GLBCursor* cursor, uint32_t chunkSize, ModelData* outData, GLTFRoot* root, Allocator* scratch)
 {
+	uint32_t meshCount = root->meshCount;
+
+	for (uint32_t i = 0; i < meshCount; i++)
+	{
+		GLTFMesh* mesh = &root->meshes[i];
+
+		ModelData* currOut = &outData[i];
+
+		 mesh->indexCount;
+		currOut->vertexCount = 0;
+
+		uint32_t accessorIndex = mesh->indexAccesor;
+
+		currOut->indexType = (root->accessors[accessorIndex].format == ComponentFormatType::R32_UINT ? 4 :
+			root->accessors[accessorIndex].format == ComponentFormatType::R16_UINT ? 2 : 0);
+		currOut->indexCount = root->accessors[accessorIndex].count;
+
+		uint32_t byteOffset = 0, vertexSize = 0;
+
+		uint32_t meshAttributeCount = mesh->attributeCount;
+
+		GLTFAccessorData* accessor = nullptr;
+
+		std::array<int, POSSIZE> positionalOffsets{};
+
+		for (uint32_t currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
+		{
+			currOut->vertexAttributes[currAttribute].vertexusage = mesh->inputUsages[currAttribute];
+		
+			accessorIndex = mesh->accesors[currAttribute];
+
+			accessor = &root->accessors[accessorIndex];
+
+			currOut->vertexAttributes[currAttribute].format = accessor->format;
+
+			if (mesh->inputUsages[currAttribute] == VertexUsage::POSITION)
+			{
+				currOut->aabb.max = accessor->max;
+				currOut->aabb.min = accessor->min;
+			}
+
+			switch (accessor->format)
+			{
+			case ComponentFormatType::R32G32B32_SFLOAT:
+				byteOffset = sizeof(Vector3f);
+				break;
+			case ComponentFormatType::R32G32_SFLOAT:
+				byteOffset = sizeof(Vector2f);
+				break;
+			}
+
+			vertexSize += byteOffset;
+
+			switch (mesh->inputUsages[currAttribute])
+			{
+			case VertexUsage::POSITION:
+				currOut->modelComponentFlags |= POSITION;
+				positionalOffsets[PPOSITION] = byteOffset;
+				break;
+			case VertexUsage::NORMAL:
+				positionalOffsets[PNORMAL] = byteOffset;
+				currOut->modelComponentFlags |= NORMAL;
+				break;
+			case VertexUsage::TEX0:
+				positionalOffsets[PTEX0] = byteOffset;
+				currOut->modelComponentFlags |= TEXTURE0;
+				break;
+			}
+
+			if (currOut->vertexCount)
+			{
+				if (currOut->vertexCount |= accessor->count)
+				{
+					//panic
+				}
+			}
+
+			currOut->vertexCount = accessor->count;
+		}
+
+		outData->vertexSize = vertexSize;
+
+		uint32_t viewBuffer;
+		uint32_t viewBufferLength;
+		uint32_t viewBufferOffset;
+		GLTFBufferViewTarget bufferViewTarget;
+
+		outData->vertices = scratch->Allocate(outData->vertexSize * currOut->vertexCount);
+		outData->indices = scratch->Allocate(currOut->indexType * currOut->indexCount);
+
+		char* byteAddressBuffer = (char*)outData->vertices;
+
+	
+		for (uint32_t currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
+		{
+			accessorIndex = mesh->accesors[currAttribute];
+
+			accessor = &root->accessors[accessorIndex];
+
+			viewBuffer = root->binaryBufferLocationsPerView[accessor->bufferView];
+			viewBufferLength = root->byteLength[accessor->bufferView];
+			viewBufferOffset = root->byteOffset[accessor->bufferView];
+			bufferViewTarget = root->bufferViewTargets[accessor->bufferView];
+
+			uint32_t compByteOffset = 0;
+
+			uint32_t compSize = 0;
+
+			switch (accessor->format)
+			{
+			case ComponentFormatType::R32G32B32_SFLOAT:
+				compSize = sizeof(Vector3f);
+				break;
+			case ComponentFormatType::R32G32_SFLOAT:
+				compSize = sizeof(Vector2f);
+				break;
+			}
+
+			switch (mesh->inputUsages[currAttribute])
+			{
+			case VertexUsage::POSITION:
+				for (int pos = 0; pos < PPOSITION; pos++)
+					compByteOffset += positionalOffsets[pos];
+				break;
+			case VertexUsage::NORMAL:
+				for (int pos = 0; pos < PNORMAL; pos++)
+					compByteOffset += positionalOffsets[pos];
+				break;
+			case VertexUsage::TEX0:
+				for (int pos = 0; pos < PTEX0; pos++)
+					compByteOffset += positionalOffsets[pos];
+				break;
+			}
+
+			currOut->vertexAttributes[currAttribute].byteoffset = compByteOffset;
+
+			for (uint32_t vertComp = 0; vertComp < accessor->count; vertComp++)
+			{
+				char* outByte = byteAddressBuffer + (vertComp * vertexSize) + compByteOffset;
+
+				GLBCursorRead(cursor, compSize, outByte);
+			}
+		}
+
+		accessor = &root->accessors[mesh->indexAccesor];
+
+		viewBuffer = root->binaryBufferLocationsPerView[accessor->bufferView];
+		viewBufferLength = root->byteLength[accessor->bufferView];
+		viewBufferOffset = root->byteOffset[accessor->bufferView];
+		bufferViewTarget = root->bufferViewTargets[accessor->bufferView];
+
+		byteAddressBuffer = (char*)outData->indices;
+
+		for (uint32_t indexComp = 0; indexComp < accessor->count; indexComp++)
+		{
+			GLBCursorRead(cursor, currOut->indexType, byteAddressBuffer + (indexComp * currOut->indexType));
+		}
+	}
+
 	return 0;
 }
 

@@ -440,6 +440,20 @@ enum VertexComponents
 	COMPRESSED = 0x80000000,
 };
 
+enum VertexPosition
+{
+	PPOSITION = 8,
+	PCOLOR0 = 7,
+	BONESWEIGHTS = 0,
+	PTEX0 = 1,
+	PTEX1 = 2,
+	PTEX2 = 3,
+	PTEX3 = 4,
+	PNORMAL = 5,
+	PTANGENT = 6,
+	POSSIZE = 9
+};
+
 constexpr float dx = 3.051851e-05f;
 constexpr float ax = 0.0009770395f;
 constexpr float bx = 0.0019550342f;

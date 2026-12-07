@@ -876,6 +876,7 @@ static ImageMemoryIndex GetPoolIndexByFormat(ImageFormat format, DeviceSlabAlloc
 static int FindSMBArenaForUse(int requestedSize);
 static int ReturnSMBArena(int arenaIndex);
 static void LoadObject(const StringView& file);
+static void LoadSphere(const StringView& file);
 static void LoadThreadedWrapper(StringView& file);
 static int FindWords(const char* words, int charCount);
 static int CreateTexturePools();
@@ -921,8 +922,6 @@ static int CreateRenderable(int meshCPURenderableIndex, int meshGPURenderableInd
 static void CreateCornerWall(float width, float height, float xDiv, float yDiv);
 
 static int CreateSkyBox();
-
-static int CreateMSAAPostFullScreen();
 
 static void RecreateFrameGraphAttachments(uint32_t width, uint32_t height);
 
@@ -1101,6 +1100,8 @@ void ApplicationLoop::Execute()
 		CreateCornerWall(10.0f, 10.0f, 2.0f, 1.0f);
 
 		CreateJointVisualData();
+		
+		//LoadSphere(STRING_VIEW_FROM_LITERAL("sphere.glb"));
 
 		LoadObject(mainInputString);
 
@@ -1615,6 +1616,101 @@ ImageMemoryIndex GetPoolIndexByFormat(ImageFormat format, DeviceSlabAllocator** 
 		break;
 	}
 	return ret;
+}
+
+void LoadSphere(const StringView& file)
+{
+	ModelData* data;
+
+	LoadGLBModel(file, &GlobaScratchAllocator, &data);
+
+	auto& rendInst = GlobalRenderer::gRenderInstance;
+
+	int geomDetailsIndex = -1, meshGPUIndex = -1, meshCPUIndex = -1;
+
+	geomDetailsIndex = AllocateGPUGeometryDetails(1);
+
+	meshGPUIndex = AllocateGPUMeshDetails(1);
+
+	meshCPUIndex = AllocateCPUMeshDetails(1);
+
+	int geomRenderableCPUDataIndex = AllocateCPUGeometryInstances(1);
+
+	int gpuGeomRenderable = AllocateGPUGeometryInstances(1);
+
+	int gpuMeshRendrables = AllocateGPUMeshRenderable(1);
+
+	int cpuMeshRenderable = AllocateCPUMeshRenderable(1);
+
+	int materialHandleIndex = AllocateGPUMaterialData(1);
+
+	int materialRangeIndex = AllocateGPUMaterialRanges(1);
+
+	int vertexAlloc = vertexBufferAlloc.Allocate(data->vertexSize * data->vertexCount, 16);
+
+	int indexAlloc = indexBufferAlloc.Allocate(data->indexCount * data->indexType, 16);
+
+	if (geomDetailsIndex < 0 ||
+		meshGPUIndex < 0 ||
+		meshCPUIndex < 0 ||
+		geomRenderableCPUDataIndex < 0 ||
+		gpuGeomRenderable < 0 ||
+		gpuMeshRendrables < 0 ||
+		cpuMeshRenderable < 0 ||
+		materialHandleIndex < 0 ||
+		materialRangeIndex < 0 ||
+		indexAlloc < 0 ||
+		vertexAlloc < 0
+		)
+	{
+		mainAppLogger.AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("Cannot create corner object"));
+		mainAppLogger.ProcessMessage();
+		return;
+	}
+
+	Sphere sphere;
+
+	sphere.sphere = Vector4f(0.0, 0.0, 0.0, 1.0);
+
+	CreateGPUGeometryDetails(geomDetailsIndex, data->aabb);
+
+	CreateMeshHandle(
+		meshCPUIndex, meshGPUIndex,
+		data->modelComponentFlags, data->vertexCount, data->vertexSize,
+		data->indexType, data->indexCount,
+		sphere,
+		vertexAlloc, indexAlloc,
+		-1, -1
+	);
+
+	Vector3f* huh = (Vector3f*)data->vertices;
+
+	rendInst.UpdateDriverMemory(huh, globalVertexBuffer, data->vertexCount * data->vertexSize, vertexAlloc, TransferType::MEMORY);
+	rendInst.UpdateDriverMemory(data->indices, globalIndexBuffer, data->indexCount * data->indexType, indexAlloc, TransferType::CACHED);
+
+	CreateMaterial(materialHandleIndex, 0, -1, 0, Vector4f(0.0, 0.0, 1.0, 1.0), Vector4f(.025, .025, .025, 1.0), 1.0, Vector4f(.04, .06, 0.08, 1.0));
+
+	CreateMaterialRange(materialRangeIndex, 1, &materialHandleIndex);
+
+	RenderableGeomCPUData* geomRendCPUData = renderablesGeomObjects.Get(geomRenderableCPUDataIndex);
+
+	geomRendCPUData->renderableMeshStart = gpuMeshRendrables;
+
+	geomRendCPUData->renderableMeshCount = 1;
+
+	geomRendCPUData->geomIndex = gpuGeomRenderable;
+
+	CreateGPUGeometryRenderable(gpuGeomRenderable, Identity4f(), geomDetailsIndex, geomRendCPUData->renderableMeshStart, geomRendCPUData->renderableMeshCount);
+
+	Matrix4f meshTranslate = Identity4f();
+
+	meshTranslate.axes.translate = { 5.0f, 5.0, 2.0, 1.0 };
+
+	CreateRenderable(cpuMeshRenderable, gpuMeshRendrables, meshTranslate, gpuGeomRenderable, materialRangeIndex, 1, DEFAULT_GPU_ITEM_ARRAY_INDEX, meshGPUIndex, 1);
+
+	mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created Sphere Object"));
+
+	return;
 }
 
 void CreateCornerWall(float width, float height, float xDiv, float yDiv)
@@ -4405,10 +4501,6 @@ int CreateSkyBox()
 
 int ApplicationLoop::InitializeRuntime()
 {
-	ModelData* data;
-
-	LoadGLBModel(STRING_VIEW_FROM_LITERAL("sphere.glb"), &GlobaScratchAllocator, &data);
-
 	queueSema.Create();
 
 	threadHandle = ThreadManager::LaunchOSBackgroundThread(ScanSTDIN, &stopThreadServer);

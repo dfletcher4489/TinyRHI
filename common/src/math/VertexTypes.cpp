@@ -225,20 +225,7 @@ int CompressMeshFromVertexStream(VertexInputDescription* inputDesc, int descCoun
 	char* dataStreamOut = (char*)memoryOut;
 	int locationInStreamOut = 0;
 
-	enum VertexPosition
-	{
-		PPOSITION = 8,
-		PCOLOR0 = 7,
-		BONESWEIGHTS = 0,
-		PTEX0 = 1,
-		PTEX1 = 2,
-		PTEX2 = 3,
-		PTEX3 = 4,
-		PNORMAL = 5,
-		PTANGENT = 6,
-	};
-
-	std::array<int, 9> positionalOffsets;
+	std::array<int, POSSIZE> positionalOffsets;
 
 	memset(positionalOffsets.data(), 0, sizeof(int) * positionalOffsets.size());
 

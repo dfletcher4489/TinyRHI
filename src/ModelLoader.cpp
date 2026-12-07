@@ -596,6 +596,8 @@ int LoadGLBMeshes(GLBCursor* cursor, ModelData* outData, GLTFRoot* root, Allocat
 
 		currOut->vertexCount = 0;
 
+		currOut->modelComponentFlags = 0;
+
 		accessorIndex = mesh->indexAccesor;
 
 		currOut->indexType = (root->accessors[accessorIndex].format == ComponentFormatType::R32_UINT ? 4 :
@@ -606,7 +608,7 @@ int LoadGLBMeshes(GLBCursor* cursor, ModelData* outData, GLTFRoot* root, Allocat
 
 		std::array<int, POSSIZE> positionalOffsets{};
 
-		uint32_t byteOffset = 0;
+		
 
 		uint32_t vertexSize = 0;
 
@@ -625,6 +627,8 @@ int LoadGLBMeshes(GLBCursor* cursor, ModelData* outData, GLTFRoot* root, Allocat
 				currOut->aabb.max = accessor->max;
 				currOut->aabb.min = accessor->min;
 			}
+
+			uint32_t byteOffset = 0;
 
 			switch (accessor->format)
 			{
@@ -665,12 +669,12 @@ int LoadGLBMeshes(GLBCursor* cursor, ModelData* outData, GLTFRoot* root, Allocat
 			currOut->vertexCount = accessor->count;
 		}
 
-		outData->vertexSize = vertexSize;
+		currOut->vertexSize = vertexSize;
 
-		outData->vertices = scratch->Allocate(outData->vertexSize * currOut->vertexCount);
-		outData->indices = scratch->Allocate(currOut->indexType * currOut->indexCount);
+		currOut->vertices = scratch->Allocate(currOut->vertexSize * currOut->vertexCount);
+		currOut->indices = scratch->Allocate(currOut->indexType * currOut->indexCount);
 
-		byteAddressBuffer = (char*)outData->vertices;
+		byteAddressBuffer = (char*)currOut->vertices;
 
 		for (currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
 		{
@@ -808,16 +812,31 @@ void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONToken* element)
 	}
 }
 
+#define MAX_CHECK_FOR_QUOTE 50
+
 int JSONParseReadAndHashString(GLBCursor* cursor, uint32_t* hashCode, JSONStringView* strView)
 {
 	int strCounter = 0;
 
 	int err = 0;
 
+	char c = 0;
+
+	int possibleQuoteIter = 0;
+
 	do
 	{
-		err = GLBCursorRead(cursor, sizeof(char), &strView->text[strCounter]);
+		err = GLBCursorRead(cursor, sizeof(char), &c);
+
+		strView->text[strCounter] = c;
 	} while (strView->text[strCounter++] != '\"' && !err && strCounter < JSON_MAX_STRING_INPUT-1);
+
+
+	while (c != '\"' && possibleQuoteIter < MAX_CHECK_FOR_QUOTE && !err)
+	{
+		err = GLBCursorRead(cursor, sizeof(char), &c);
+		possibleQuoteIter++;
+	}
 
 	if (err)
 	{
@@ -1516,6 +1535,8 @@ int GLBCursorSeek(GLBCursor* cursor, uint64_t cursorSeekPosition)
 
 	cursor->fetchSize = 0;
 	cursor->fetchIter = 0;
+
+	return 0;
 }
 
 int GLBCursorCheckIfInRange(GLBCursor* cursor, uint64_t position)
@@ -1525,6 +1546,10 @@ int GLBCursorCheckIfInRange(GLBCursor* cursor, uint64_t position)
 	if (currentBegin > position || position >= cursor->glbFile->filePointer)
 	{
 		return -1;
+	}
+	else if (currentBegin < position)
+	{
+		cursor->fetchIter += (position - currentBegin);
 	}
 
 	return 0;

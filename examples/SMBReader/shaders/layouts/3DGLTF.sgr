@@ -1,0 +1,14 @@
+<ShaderGraph>
+	<GLSLShader type="vert">
+		3dGltf.vert
+	</GLSLShader>
+	<GLSLShader type="fragment">
+		3dGltf.frag
+	</GLSLShader>
+	<ShaderResourceSet>
+		<ShaderResourceItem type="constantbuffer" used="v" size="64" offset="0" pushstage="0">
+		</ShaderResourceItem>
+		<ShaderResourceItem type="uniform" used="v">
+		</ShaderResourceItem>
+	</ShaderResourceSet>
+</ShaderGraph>

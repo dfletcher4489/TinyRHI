@@ -150,6 +150,7 @@ struct GLTFRoot
 	GLTFBufferViewTarget bufferViewTargets[MAX_GLTF_BUFFER_VIEWS];
 	GLTFAccessorData accessors[MAX_GLTF_ACCESSORS];
 	uint32_t bufferSizes[MAX_GLTF_BUFFERS];
+	uint32_t glbBufferOffset;
 };
 
 static constexpr uint32_t hash(const char* str)
@@ -167,12 +168,15 @@ static constexpr uint32_t hash(const char* str)
 
 static int JSONParseReadAndHashString(GLBCursor* cursor, uint32_t* hashCode, JSONStringView* strView);
 static int GLBCursorRead(GLBCursor* cursor, uint32_t cursorReadSize, char* buffer);
+static int GLBCursorSeek(GLBCursor* cursor, uint64_t cursorSeekPosition);
+static int GLBCursorCheckIfInRange(GLBCursor* cursor, uint64_t position);
 static JSONToken* JSONParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch, int* errorCode);
 static void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONToken* element);
 static void JSONParseAddNewItem(JSONParseTraversalFSM* fsm, JSONToken* newItem, uint32_t type, uint32_t hash, JSONParseNumericType numeric);
 static void JSONParsePrintType(uint32_t type);
 
-static int LoadGLBData(GLBCursor* cursor, uint32_t chunkSize, ModelData* outData, GLTFRoot* root, Allocator* scratch);
+static int LoadGLBData(GLBCursor* cursor, GLTFRoot* root);
+static int LoadGLBMeshes(GLBCursor* cursor, ModelData* outData, GLTFRoot* root, Allocator* scratch);
 
 static int ReadGLBParsedJSON(JSONToken* head, GLTFRoot* root);
 
@@ -245,15 +249,10 @@ int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** m
 				returnCode = ReadGLBParsedJSON(head, &root);
 			}
 
-			if (!returnCode)
-			{
-				outPtr = (ModelData*)scratchAllocator->Allocate(sizeof(ModelData) * root.meshCount);
-			}
-
 			break;
 		}
 		case GLB_BINARY_CHUNK:
-			returnCode = LoadGLBData(&cursor, currentHeader.chunkLength, outPtr, &root, scratchAllocator);
+			returnCode = LoadGLBData(&cursor, &root);
 			break;
 		default:
 			goto cleanup;
@@ -267,9 +266,16 @@ int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** m
 		binaryCount -= currentHeader.chunkLength;
 	}
 
-	*modelData = outPtr;
-
 	returnCode = 0;
+
+	outPtr = (ModelData*)scratchAllocator->Allocate(sizeof(ModelData) * root.meshCount);
+
+	if (root.glbBufferOffset)
+	{
+		returnCode = LoadGLBMeshes(&cursor, outPtr, &root, scratchAllocator);
+	}
+
+	*modelData = outPtr;
 
 cleanup:
 	OSCloseFile(&handle);
@@ -563,9 +569,24 @@ int ReadGLBParsedJSON(JSONToken* head, GLTFRoot* root)
 	return retCode;
 }
 
-int LoadGLBData(GLBCursor* cursor, uint32_t chunkSize, ModelData* outData, GLTFRoot* root, Allocator* scratch)
+int LoadGLBMeshes(GLBCursor* cursor, ModelData* outData, GLTFRoot* root, Allocator* scratch)
 {
 	uint32_t meshCount = root->meshCount;
+
+	uint32_t viewBuffer;
+	uint32_t viewBufferLength;
+	uint32_t viewBufferOffset;
+	GLTFBufferViewTarget bufferViewTarget;
+	
+	uint32_t meshAttributeCount;
+	uint32_t currAttribute;
+	uint32_t accessorIndex;
+
+	GLTFAccessorData* accessor;
+
+	int needSeek = 0;
+
+	char* byteAddressBuffer;
 
 	for (uint32_t i = 0; i < meshCount; i++)
 	{
@@ -573,27 +594,26 @@ int LoadGLBData(GLBCursor* cursor, uint32_t chunkSize, ModelData* outData, GLTFR
 
 		ModelData* currOut = &outData[i];
 
-		 mesh->indexCount;
 		currOut->vertexCount = 0;
 
-		uint32_t accessorIndex = mesh->indexAccesor;
+		accessorIndex = mesh->indexAccesor;
 
 		currOut->indexType = (root->accessors[accessorIndex].format == ComponentFormatType::R32_UINT ? 4 :
 			root->accessors[accessorIndex].format == ComponentFormatType::R16_UINT ? 2 : 0);
 		currOut->indexCount = root->accessors[accessorIndex].count;
 
-		uint32_t byteOffset = 0, vertexSize = 0;
-
-		uint32_t meshAttributeCount = mesh->attributeCount;
-
-		GLTFAccessorData* accessor = nullptr;
+		meshAttributeCount = mesh->attributeCount;
 
 		std::array<int, POSSIZE> positionalOffsets{};
 
-		for (uint32_t currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
+		uint32_t byteOffset = 0;
+
+		uint32_t vertexSize = 0;
+
+		for (currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
 		{
 			currOut->vertexAttributes[currAttribute].vertexusage = mesh->inputUsages[currAttribute];
-		
+
 			accessorIndex = mesh->accesors[currAttribute];
 
 			accessor = &root->accessors[accessorIndex];
@@ -621,8 +641,8 @@ int LoadGLBData(GLBCursor* cursor, uint32_t chunkSize, ModelData* outData, GLTFR
 			switch (mesh->inputUsages[currAttribute])
 			{
 			case VertexUsage::POSITION:
-				currOut->modelComponentFlags |= POSITION;
 				positionalOffsets[PPOSITION] = byteOffset;
+				currOut->modelComponentFlags |= POSITION;
 				break;
 			case VertexUsage::NORMAL:
 				positionalOffsets[PNORMAL] = byteOffset;
@@ -636,9 +656,9 @@ int LoadGLBData(GLBCursor* cursor, uint32_t chunkSize, ModelData* outData, GLTFR
 
 			if (currOut->vertexCount)
 			{
-				if (currOut->vertexCount |= accessor->count)
+				if (currOut->vertexCount != accessor->count)
 				{
-					//panic
+					return -1;
 				}
 			}
 
@@ -647,18 +667,12 @@ int LoadGLBData(GLBCursor* cursor, uint32_t chunkSize, ModelData* outData, GLTFR
 
 		outData->vertexSize = vertexSize;
 
-		uint32_t viewBuffer;
-		uint32_t viewBufferLength;
-		uint32_t viewBufferOffset;
-		GLTFBufferViewTarget bufferViewTarget;
-
 		outData->vertices = scratch->Allocate(outData->vertexSize * currOut->vertexCount);
 		outData->indices = scratch->Allocate(currOut->indexType * currOut->indexCount);
 
-		char* byteAddressBuffer = (char*)outData->vertices;
+		byteAddressBuffer = (char*)outData->vertices;
 
-	
-		for (uint32_t currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
+		for (currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
 		{
 			accessorIndex = mesh->accesors[currAttribute];
 
@@ -668,8 +682,6 @@ int LoadGLBData(GLBCursor* cursor, uint32_t chunkSize, ModelData* outData, GLTFR
 			viewBufferLength = root->byteLength[accessor->bufferView];
 			viewBufferOffset = root->byteOffset[accessor->bufferView];
 			bufferViewTarget = root->bufferViewTargets[accessor->bufferView];
-
-			uint32_t compByteOffset = 0;
 
 			uint32_t compSize = 0;
 
@@ -683,23 +695,34 @@ int LoadGLBData(GLBCursor* cursor, uint32_t chunkSize, ModelData* outData, GLTFR
 				break;
 			}
 
+			uint32_t compByteOffset = 0;
+
+			int pos = 0;
+
 			switch (mesh->inputUsages[currAttribute])
 			{
 			case VertexUsage::POSITION:
-				for (int pos = 0; pos < PPOSITION; pos++)
+				for (; pos < PPOSITION; pos++)
 					compByteOffset += positionalOffsets[pos];
 				break;
 			case VertexUsage::NORMAL:
-				for (int pos = 0; pos < PNORMAL; pos++)
+				for (; pos < PNORMAL; pos++)
 					compByteOffset += positionalOffsets[pos];
 				break;
 			case VertexUsage::TEX0:
-				for (int pos = 0; pos < PTEX0; pos++)
+				for (; pos < PTEX0; pos++)
 					compByteOffset += positionalOffsets[pos];
 				break;
 			}
 
 			currOut->vertexAttributes[currAttribute].byteoffset = compByteOffset;
+
+			needSeek = GLBCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
+
+			if (needSeek)
+			{
+				GLBCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
+			}
 
 			for (uint32_t vertComp = 0; vertComp < accessor->count; vertComp++)
 			{
@@ -718,11 +741,25 @@ int LoadGLBData(GLBCursor* cursor, uint32_t chunkSize, ModelData* outData, GLTFR
 
 		byteAddressBuffer = (char*)outData->indices;
 
+		needSeek = GLBCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
+
+		if (needSeek)
+		{
+			GLBCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
+		}
+
 		for (uint32_t indexComp = 0; indexComp < accessor->count; indexComp++)
 		{
 			GLBCursorRead(cursor, currOut->indexType, byteAddressBuffer + (indexComp * currOut->indexType));
 		}
 	}
+
+	return 0;
+}
+
+int LoadGLBData(GLBCursor* cursor, GLTFRoot* root)
+{
+	root->glbBufferOffset = cursor->glbFile->filePointer - (cursor->fetchSize - cursor->fetchIter);
 
 	return 0;
 }
@@ -1463,6 +1500,31 @@ int GLBCursorRead(GLBCursor* cursor, uint32_t cursorReadSize, char* buffer)
 		memcpy(buffer + currentHead, &cursor->fetchedData[cursor->fetchIter], currentReadSize);
 
 		cursor->fetchIter += currentReadSize;
+	}
+
+	return 0;
+}
+
+int GLBCursorSeek(GLBCursor* cursor, uint64_t cursorSeekPosition)
+{
+	int retCode = OSSeekFile(cursor->glbFile, cursorSeekPosition, BEGIN);
+
+	if (retCode)
+	{
+		return -1;
+	}
+
+	cursor->fetchSize = 0;
+	cursor->fetchIter = 0;
+}
+
+int GLBCursorCheckIfInRange(GLBCursor* cursor, uint64_t position)
+{
+	uint64_t currentBegin = cursor->glbFile->filePointer - (cursor->fetchSize - cursor->fetchIter);
+
+	if (currentBegin > position || position >= cursor->glbFile->filePointer)
+	{
+		return -1;
 	}
 
 	return 0;

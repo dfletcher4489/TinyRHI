@@ -188,7 +188,7 @@ static JSONToken* ReadAccessors(JSONToken* head, GLTFRoot* root);
 static JSONToken* ReadBufferViews(JSONToken* head, GLTFRoot* root);
 static JSONToken* ReadBuffers(JSONToken* head, GLTFRoot* root);
 
-int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** modelData)
+int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** modelData, int* meshCount)
 {
 	int returnCode = -1;
 
@@ -274,6 +274,8 @@ int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** m
 	{
 		returnCode = LoadGLBMeshes(&cursor, outPtr, &root, scratchAllocator);
 	}
+
+	*meshCount = root.meshCount;
 
 	*modelData = outPtr;
 
@@ -628,32 +630,39 @@ int LoadGLBMeshes(GLBCursor* cursor, ModelData* outData, GLTFRoot* root, Allocat
 				currOut->aabb.min = accessor->min;
 			}
 
-			uint32_t byteOffset = 0;
+			uint32_t compSize = 0;
 
 			switch (accessor->format)
 			{
 			case ComponentFormatType::R32G32B32_SFLOAT:
-				byteOffset = sizeof(Vector3f);
+				compSize = sizeof(Vector3f);
 				break;
 			case ComponentFormatType::R32G32_SFLOAT:
-				byteOffset = sizeof(Vector2f);
+				compSize = sizeof(Vector2f);
 				break;
 			}
 
-			vertexSize += byteOffset;
+			vertexSize += compSize;
 
 			switch (mesh->inputUsages[currAttribute])
 			{
 			case VertexUsage::POSITION:
-				positionalOffsets[PPOSITION] = byteOffset;
-				currOut->modelComponentFlags |= POSITION;
+				positionalOffsets[PPOSITION] = compSize;
+				if (compSize == 12)
+				{
+					currOut->modelComponentFlags |= POSITION3;
+				}
+				else if (compSize == 16)
+				{
+					currOut->modelComponentFlags |= POSITION;
+				}
 				break;
 			case VertexUsage::NORMAL:
-				positionalOffsets[PNORMAL] = byteOffset;
+				positionalOffsets[PNORMAL] = compSize;
 				currOut->modelComponentFlags |= NORMAL;
 				break;
 			case VertexUsage::TEX0:
-				positionalOffsets[PTEX0] = byteOffset;
+				positionalOffsets[PTEX0] = compSize;
 				currOut->modelComponentFlags |= TEXTURE0;
 				break;
 			}

@@ -1,18 +1,14 @@
 <PipelineDescription sampLo="1" sampHi="16">
-	<VertexInput rate="vertex" size="32">
-		<VertexComponent usage="TEX0" format="vec2" offset="0">
-		</VertexComponent>
-		<VertexComponent usage="NORMAL" format="vec3" offset="8">
-		</VertexComponent>
-		<VertexComponent usage="POS0" format="vec3" offset="20">
-		</VertexComponent>
-	</VertexInput>
 	<PrimitiveType type="trilists">
 	</PrimitiveType>
 	<CullMode mode="none" winding="ccw">
 	</CullMode>
-	<DepthTest op="lessequal" write="true">
+	<DepthTest op="less" write="true">
 	</DepthTest>
+	<FrontStencilTest failop="keep" passop="replace" depthfailop="keep" compareop="always" writemask="255" comparemask="255" ref="1">
+	</FrontStencilTest>
+	<BackStencilTest failop="keep" passop="replace" depthfailop="keep" compareop="always" writemask="255" comparemask="255" ref="1">
+	</BackStencilTest>
 	<BlendAttachment enable="false" srcColor="one" dstColor="zero" colorOp="add" srcAlpha="one" dstAlpha="zero" alphaOp="add">
 	</BlendAttachment>
 </PipelineDescription>

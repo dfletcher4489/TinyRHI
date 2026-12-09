@@ -11,6 +11,7 @@
 #define BONES2 32u
 #define COLOR 64u
 #define TANGENT 128u
+#define POSITION3 256u
 #define COMPRESSED 0x80000000u
 
 #define dx 3.051851e-05
@@ -24,6 +25,9 @@
 
 #define ConstantAlpha 1u
 #define BlendMap 2u
+
+#define TriStrips 0u
+#define TriLists 1u
 
 struct DebugDrawStruct
 {
@@ -72,7 +76,7 @@ struct MeshRenderable
 	uint materialStart;
 	uint blendLayersStart;
 	uint materialCount;
-	uint pad1;
+	uint meshTopologyType;
     uint pad2;
 	mat4 transform;
 	mat4 adjointMatrix;

@@ -437,6 +437,7 @@ enum VertexComponents
 	BONES2 = 32,
 	COLOR = 64,
 	TANGENT = 128,
+	POSITION3 = 256,
 	COMPRESSED = 0x80000000,
 };
 

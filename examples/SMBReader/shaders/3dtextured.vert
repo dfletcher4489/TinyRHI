@@ -180,5 +180,13 @@ void main()
             gl_Position = MVP * worldMatrix * intPos;
             worldPosition = worldMatrix * intPos;
         }
+
+        if ((comp & POSITION3) == POSITION3)
+        {
+            mat4 MVP = gs.proj * gs.view;
+            vec4 intPos = vec4(ReconstructVEC3(offset), 1.0);
+            gl_Position = MVP * worldMatrix * intPos;
+            worldPosition = worldMatrix * intPos;
+        }
     }
 }

@@ -894,7 +894,7 @@ int HandleShaderResourceItem(char* fileData, int size, int currentLocation, uint
 		}
 		case hash("count"):
 		{
-			tag->arrayCount |= (codeV & DESCRIPTOR_COUNT_MASK);
+			tag->arrayCount = (codeV & DESCRIPTOR_COUNT_MASK);
 			break;
 		}
 		case hash("size"):

@@ -19,10 +19,10 @@ layout(push_constant) uniform GlobalContext
     UniformGrid grid;    
 } gs;
 
-layout(set = 0, binding = 0) writeonly buffer Commands 
+layout(set = 0, binding = 0) writeonly buffer Commands
 {
 	IndexedIndirectCommand commands[];
-} cmdBuffer;
+} cmdBuffer[2];
 
 layout(set = 0, binding = 1) buffer PMBuffer 
 {
@@ -37,13 +37,13 @@ layout(set = 0, binding = 2) uniform CameraData
      Frustum f;
 } cData;
 
-layout(set = 0, binding = 3, r32ui) uniform uimageBuffer globalRenderableIndices;
+layout(set = 0, binding = 3, r32ui) uniform uimageBuffer globalRenderableIndices[2];
 
-layout(set = 0, binding = 4) writeonly buffer commandCounts 
+layout(set = 0, binding = 4) writeonly buffer commandCounts
 {
     uint visibleCount;
     uint invisibleCount;
-} cCounts;
+} cCounts[2];
 
 layout(set = 0, binding = 5) buffer RENDBuffer
 {
@@ -171,8 +171,8 @@ bool CheckAllPlanesAgainstSphere(mat4 worldMatrix, vec4 inSphere)
    return true; 
 }
 
-shared uint wgVisibleCount;
-shared uint wgInvisibleCount;
+shared uint wgVisibleCount[2];
+shared uint wgInvisibleCount[2];
 
 layout (local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
 
@@ -182,8 +182,10 @@ void main()
 
     if (gl_LocalInvocationID.x == 0)
     {
-        wgVisibleCount = 0;
-        wgInvisibleCount = 0;
+        wgVisibleCount[0] = 0;
+        wgInvisibleCount[0] = 0;
+        wgVisibleCount[1] = 0;
+        wgInvisibleCount[1] = 0;
     }
 
     barrier();
@@ -191,6 +193,8 @@ void main()
     uint maxCount = gs.grid.indirectDrawCount;
 
     uint visible = 2, meshDetailsIndex = 0;
+
+    uint meshTopologyIndex = 0;
 
     if (index < maxCount)  
     {
@@ -207,32 +211,36 @@ void main()
         rends.renderables[index].adjointMatrix = mat4(AdjointMatrix(worldM));
 
         visible = uint(CheckAllPlanesAgainstAABB(lGeomDetails.minMaxBox, worldM));
+
+        meshTopologyIndex = rends.renderables[index].meshTopologyType != 0 ? 1 : 0;
     }
 
-    uint invisibleIndex = atomicAdd(wgInvisibleCount, (visible == 0) ? 1u : 0u);
-    uint visibleIndex = atomicAdd(wgVisibleCount, (visible == 1) ? 1u : 0u);
+    uint invisibleIndex = atomicAdd(wgInvisibleCount[meshTopologyIndex], (visible == 0) ? 1u : 0u);
+    uint visibleIndex = atomicAdd(wgVisibleCount[meshTopologyIndex], (visible == 1) ? 1u : 0u);
 
     barrier();
 
     if (gl_LocalInvocationID.x == 0)
     {
-       wgVisibleCount = atomicAdd(cCounts.visibleCount, wgVisibleCount);
-       wgInvisibleCount = atomicAdd(cCounts.invisibleCount, wgInvisibleCount);
+       wgVisibleCount[0] = atomicAdd(cCounts[0].visibleCount, wgVisibleCount[0]);
+       wgInvisibleCount[0] = atomicAdd(cCounts[0].invisibleCount, wgInvisibleCount[0]);
+       wgVisibleCount[1] = atomicAdd(cCounts[1].visibleCount, wgVisibleCount[1]);
+       wgInvisibleCount[1] = atomicAdd(cCounts[1].invisibleCount, wgInvisibleCount[1]);
     }
 
     barrier();
 
     if (index < maxCount)  
     {
-        uint writeOutIndex = (visible == 1) ? (wgVisibleCount+visibleIndex) : (maxCount-1) - (wgInvisibleCount+invisibleIndex);
+        uint writeOutIndex = (visible == 1) ? (wgVisibleCount[meshTopologyIndex]+visibleIndex) : (maxCount-1) - (wgInvisibleCount[meshTopologyIndex]+invisibleIndex);
    
-        imageStore(globalRenderableIndices, int(writeOutIndex), uvec4(index, 0, 0, 0));
+        imageStore(globalRenderableIndices[meshTopologyIndex], int(writeOutIndex), uvec4(index, 0, 0, 0));
 
-        cmdBuffer.commands[writeOutIndex].instanceCount = rends.renderables[index].instanceCount;
-        cmdBuffer.commands[writeOutIndex].firstIndex = perModelBuffer.objects[meshDetailsIndex].firstIndex;
-        cmdBuffer.commands[writeOutIndex].indexCount = perModelBuffer.objects[meshDetailsIndex].indexCount;
-        cmdBuffer.commands[writeOutIndex].firstInstance = 0;
-        cmdBuffer.commands[writeOutIndex].vertexOffset = 0;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].instanceCount = rends.renderables[index].instanceCount;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].firstIndex = perModelBuffer.objects[meshDetailsIndex].firstIndex;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].indexCount = perModelBuffer.objects[meshDetailsIndex].indexCount;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].firstInstance = 0;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].vertexOffset = 0;
     }
    
     return;

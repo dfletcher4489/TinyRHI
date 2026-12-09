@@ -113,7 +113,7 @@ void main() {
             offset += 4;
         }
 
-        if ((comp & POSITION) == POSITION)
+        if ((comp & POSITION4) == POSITION4)
         {
             mat4 VP = gs.proj * gs.view;
             vec4 intPos = vec4(pack6decomp(offset, lGeomDetails.minMaxBox), 1.0f);
@@ -159,7 +159,7 @@ void main() {
             offset += 16;
         }
 
-        if ((comp & POSITION) == POSITION)
+        if ((comp & POSITION4) == POSITION4)
         {
             mat4 MVP = gs.proj * gs.view * meshWorld;
             vec4 intPos = ReconstructVEC4(offset);

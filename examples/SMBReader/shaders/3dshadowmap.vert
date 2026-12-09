@@ -136,7 +136,7 @@ void main()
             offset += 4;
         }
 
-        if ((comp & POSITION) == POSITION)
+        if (((comp & POSITION4) == POSITION4) || ((comp & POSITION3) == POSITION3))
         {
             mat4 MVP = sViewProj.shadowMapViewProj * meshWorld;
         
@@ -191,11 +191,28 @@ void main()
             offset += 16;
         }
 
-        if ((comp & POSITION) == POSITION)
+        if ((comp & POSITION4) == POSITION4)
         {
             mat4 MVP = sViewProj.shadowMapViewProj * meshWorld;
 
             vec4 intPos = ReconstructVEC4(offset);
+
+            vec4 outPos = (MVP * intPos);
+
+            gl_ClipDistance[0] = outPos.w + outPos.x;
+            gl_ClipDistance[1] = outPos.w - outPos.x;
+            gl_ClipDistance[2] = outPos.w + outPos.y;
+            gl_ClipDistance[3] = outPos.w - outPos.y;
+
+            vec2 s = 0.5 * scale.xy;
+
+            gl_Position = vec4(s * outPos.xy + (s + viewBase) * outPos.w, scale.z * outPos.z, outPos.w);
+        }
+        else if ((comp & POSITION3) == POSITION3)
+        {
+            mat4 MVP = sViewProj.shadowMapViewProj * meshWorld;
+
+            vec4 intPos = vec4(ReconstructVEC3(offset), 1.0);
 
             vec4 outPos = (MVP * intPos);
 

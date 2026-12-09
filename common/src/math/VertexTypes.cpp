@@ -247,7 +247,7 @@ int CompressMeshFromVertexStream(VertexInputDescription* inputDesc, int descCoun
 		{
 			size = sizeof(Vector3s);
 			positionIndex = PPOSITION;
-			*vertexFlags |= POSITION;
+			*vertexFlags |= POSITION4;
 			break;
 		}
 		case VertexUsage::NORMAL:

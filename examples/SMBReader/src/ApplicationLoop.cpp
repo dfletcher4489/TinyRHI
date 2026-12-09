@@ -98,10 +98,10 @@ enum ShaderResourceLayoutIdentifiers
 	SHADERRESOURCECOUNT
 };
 
-static std::array<GeneratedPipelineInstanceIndex, SHADERRESOURCECOUNT> pipelineHandles{};
+static std::array<GeneratedPipelineInstanceIndex, SHADERRESOURCECOUNT+1> pipelineHandles{};
 static std::array<RenderShaderGraphIndex, SHADERRESOURCECOUNT> shaderGraphHandles{};
 
-static std::array<StringView, 13> pds = {
+static std::array<StringView, 14> pds = {
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("GenericPipeline.pld"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("TextPipeline.pld"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("DebugPipeline.pld"),
@@ -114,7 +114,8 @@ static std::array<StringView, 13> pds = {
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("UIPipeline.pld"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("UIObjectPipeline.pld"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("UITextPipeline.pld"),
-	STRING_VIEW_FROM_LITERAL_INIT_LIST("Sphere.pld"),
+	STRING_VIEW_FROM_LITERAL_INIT_LIST("GenericTrisPipeline.pld"),
+	STRING_VIEW_FROM_LITERAL_INIT_LIST("ShadowMapTris.pld"),
 };
 
 std::array<GenericRenderPipelineInfoIndex, pds.size()> pdsHandles{};
@@ -202,7 +203,7 @@ struct GPUMeshRenderable
 	uint32_t materialStart;
 	uint32_t blendLayersStart;
 	uint32_t materialCount;
-	uint32_t meshTopologyType;
+	uint32_t pad1;
 	uint32_t pad2;
 	Matrix4f transform;
 	Matrix4f adjointMatrix;
@@ -215,7 +216,7 @@ struct GPUMeshDetails
 	uint32_t indexCount;
 	uint32_t firstIndex;
 	uint32_t vertexByteOffset;
-	uint32_t pad1;
+	uint32_t topology;
 	uint32_t pad2;
 	uint32_t pad3;
 	Sphere sphere;
@@ -359,9 +360,12 @@ struct ShadowMapBase
 	AllocationInstanceIndex shadowMapViewProjAlloc;
 	int shadowMapViewProjAllocSize;
 	AllocationInstanceIndex shadowMapObjectIDsAlloc;
+	AllocationInstanceIndex shadowMapObjectIDsAllocTris;
 	int shadowMapObjectIDsAllocSize;
 	AllocationInstanceIndex shadowMapObjectCountAlloc;
+	AllocationInstanceIndex shadowMapObjectCountAllocTris;
 	AllocationInstanceIndex shadowMapIndirectBufferAlloc;
+	AllocationInstanceIndex shadowMapIndirectBufferAllocTris;
 	int shadowMapIndirectBufferAllocSize;
 
 	AllocationInstanceIndex shadowMapCullPointLightCount;
@@ -386,7 +390,9 @@ struct ShadowMapDebugPipelineData
 	PipelineHandleIndex fullScreenPipeline;
 	ShaderResourceSetHandle fullScreenDescriptorSet;
 	PipelineHandleIndex shadowMapPipeline;
+	PipelineHandleIndex shadowMapTrisPipeline;
 	ShaderResourceSetHandle shadowMapDescriptorSet;
+	ShaderResourceSetHandle shadowMapTrisDescriptorSet;
 };
 
 struct ShadowMapView
@@ -886,7 +892,7 @@ static ImageMemoryIndex GetPoolIndexByFormat(ImageFormat format, DeviceSlabAlloc
 static int FindSMBArenaForUse(int requestedSize);
 static int ReturnSMBArena(int arenaIndex);
 static void LoadObject(const StringView& file);
-static void LoadSphere(const StringView& file);
+static void LoadGLB(const StringView& file);
 static void LoadThreadedWrapper(StringView& file);
 static int FindWords(const char* words, int charCount);
 static int CreateTexturePools();
@@ -932,7 +938,7 @@ static int CreateRenderable(
 	const Matrix4f& mat, int geomIndex, 
 	int materialStart, int materialCount, 
 	int blendStart, int meshIndex, 
-	int instanceCount, int topologyType);
+	int instanceCount);
 
 static void CreateCornerWall(float width, float height, float xDiv, float yDiv);
 
@@ -943,7 +949,7 @@ static void RecreateFrameGraphAttachments(uint32_t width, uint32_t height);
 static int CreateMeshHandle(
 	int meshCPUDataIndex, int meshGPUDataIndex,
 	int vertexFlags, int vertexCount, int vertexStride,
-	int indexStride, int indexCount,
+	int indexStride, int indexCount, PrimitiveType topology,
 	Sphere& sphere,
 	int gpuVertexAlloc, int gpuIndexAlloc,
 	int cpuVertexAlloc, int cpuIndexAlloc
@@ -1116,7 +1122,7 @@ void ApplicationLoop::Execute()
 
 		CreateJointVisualData();
 		
-		LoadSphere(STRING_VIEW_FROM_LITERAL("sphere.glb"));
+		LoadGLB(STRING_VIEW_FROM_LITERAL("sphere.glb"));
 
 		LoadObject(mainInputString);
 
@@ -1315,6 +1321,7 @@ void ApplicationLoop::Execute()
 				{
 					updateShadowMap = framesInFlight;
 					GlobalRenderer::gRenderInstance.InsertTransferCommand(mainShadowMapManager.shadowMapObjectCountAlloc, sizeof(uint32_t) * 3, 0, 0);
+					GlobalRenderer::gRenderInstance.InsertTransferCommand(mainShadowMapManager.shadowMapObjectCountAllocTris, sizeof(uint32_t) * 3, 0, 0);
 					GlobalRenderer::gRenderInstance.InsertTransferCommand(mainShadowMapManager.shadowMapCullMeshWriteOffsets, sizeof(uint32_t) * mainIndirectDrawData.commandBufferCount, 0, 0);
 					GlobalRenderer::gRenderInstance.InsertTransferCommand(mainShadowMapManager.shadowMapCullDirectLightCount, sizeof(uint32_t) * mainIndirectDrawData.commandBufferCount, 0, 0);
 					GlobalRenderer::gRenderInstance.InsertTransferCommand(mainShadowMapManager.shadowMapCullPointLightCount, sizeof(uint32_t) * mainIndirectDrawData.commandBufferCount, 0, 0);
@@ -1394,6 +1401,8 @@ void ApplicationLoop::Execute()
 				if (currentFrameGraphIndex == MSAAShadowMapping)
 				{
 					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(smdpd.shadowMapPipeline, currentFrameGraphIndex, 0, 0);
+
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(smdpd.shadowMapTrisPipeline, currentFrameGraphIndex, 0, 0);
 
 					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(skyboxPipeline, currentFrameGraphIndex, 1, 1);
 
@@ -1636,7 +1645,7 @@ ImageMemoryIndex GetPoolIndexByFormat(ImageFormat format, DeviceSlabAllocator** 
 	return ret;
 }
 
-void LoadSphere(const StringView& file)
+void LoadGLB(const StringView& file)
 {
 	ModelData* data;
 
@@ -1646,7 +1655,7 @@ void LoadSphere(const StringView& file)
 
 	Matrix4f meshTranslate = Identity4f();
 
-	meshTranslate.axes.translate = { 5.0f, 5.0, 2.0, 1.0 };
+	meshTranslate.axes.translate = { 5.0f, 3.0, -1.0, 1.0 };
 
 	int geomDetailsIndex = -1, meshGPUIndex = -1, meshCPUIndex = -1;
 
@@ -1702,7 +1711,7 @@ void LoadSphere(const StringView& file)
 	CreateMeshHandle(
 		meshCPUIndex, meshGPUIndex,
 		data->modelComponentFlags, data->vertexCount, data->vertexSize,
-		data->indexType, data->indexCount,
+		data->indexType, data->indexCount, TRIANGLES,
 		sphere,
 		vertexAlloc, indexAlloc,
 		-1, -1
@@ -1722,7 +1731,7 @@ void LoadSphere(const StringView& file)
 
 	CreateGPUGeometryRenderable(gpuGeomRenderable, Identity4f(), geomDetailsIndex, geomRendCPUData->renderableMeshStart, geomRendCPUData->renderableMeshCount);
 
-	CreateRenderable(cpuMeshRenderable, gpuMeshRendrables, meshTranslate, gpuGeomRenderable, materialRangeIndex, 1, DEFAULT_GPU_ITEM_ARRAY_INDEX, meshGPUIndex, 1, 1);
+	CreateRenderable(cpuMeshRenderable, gpuMeshRendrables, meshTranslate, gpuGeomRenderable, materialRangeIndex, 1, DEFAULT_GPU_ITEM_ARRAY_INDEX, meshGPUIndex, 1);
 
 	mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created Sphere Object"));
 
@@ -1834,7 +1843,7 @@ void CreateCornerWall(float width, float height, float xDiv, float yDiv)
 		}
 	}
 
-	int compressedSize = sizeof(GridVertex), vertexFlags = POSITION | NORMAL;
+	int compressedSize = sizeof(GridVertex), vertexFlags = POSITION4 | NORMAL;
 
 	//void* compPoses = (void*)AppInstanceTempAllocator.CAllocate(vertexCount * compressedSize, 16);
 
@@ -1901,7 +1910,7 @@ void CreateCornerWall(float width, float height, float xDiv, float yDiv)
 	CreateMeshHandle(
 		meshCPUIndex, meshGPUIndex, 
 		vertexFlags, vertexCount, compressedSize, 
-		2, indexCount, 
+		2, indexCount, TRISTRIPS,
 		sphere, 
 		vertexAlloc, indexAlloc,
 		-1, -1
@@ -1924,11 +1933,11 @@ void CreateCornerWall(float width, float height, float xDiv, float yDiv)
 
 	CreateGPUGeometryRenderable(gpuGeomRenderable, Identity4f(), geomDetailsIndex, geomRendCPUData->renderableMeshStart, geomRendCPUData->renderableMeshCount);
 
-	CreateRenderable(cpuMeshRenderable, gpuMeshRendrables, floorPanel, gpuGeomRenderable, materialRangeIndex, 1, DEFAULT_GPU_ITEM_ARRAY_INDEX, meshGPUIndex, 1, 0);
+	CreateRenderable(cpuMeshRenderable, gpuMeshRendrables, floorPanel, gpuGeomRenderable, materialRangeIndex, 1, DEFAULT_GPU_ITEM_ARRAY_INDEX, meshGPUIndex, 1);
 
-	CreateRenderable(cpuMeshRenderable + 1, gpuMeshRendrables + 1, sideFrontPanel, gpuGeomRenderable, materialRangeIndex, 1, DEFAULT_GPU_ITEM_ARRAY_INDEX, meshGPUIndex, 1, 0);
+	CreateRenderable(cpuMeshRenderable + 1, gpuMeshRendrables + 1, sideFrontPanel, gpuGeomRenderable, materialRangeIndex, 1, DEFAULT_GPU_ITEM_ARRAY_INDEX, meshGPUIndex, 1);
 	
-	CreateRenderable(cpuMeshRenderable + 2, gpuMeshRendrables +2, backPanel, gpuGeomRenderable, materialRangeIndex, 1, DEFAULT_GPU_ITEM_ARRAY_INDEX, meshGPUIndex, 1, 0);
+	CreateRenderable(cpuMeshRenderable + 2, gpuMeshRendrables +2, backPanel, gpuGeomRenderable, materialRangeIndex, 1, DEFAULT_GPU_ITEM_ARRAY_INDEX, meshGPUIndex, 1);
 
 	mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created Corner Object"));
 
@@ -2211,7 +2220,7 @@ void CreateCrateObject()
 		compVerts[i].tangent = tangents[i];
 	}
 
-	int compressedSize = GetCompressedSize(inputDescription, 7), vertexFlags = COMPRESSED | POSITION | COLOR | NORMAL | TEXTURE0 | TEXTURE1 | TEXTURE2 | TANGENT;
+	int compressedSize = GetCompressedSize(inputDescription, 7), vertexFlags = COMPRESSED | POSITION4 | COLOR | NORMAL | TEXTURE0 | TEXTURE1 | TEXTURE2 | TANGENT;
 
 	void* compressedVertexData = AppInstanceTempAllocator.Allocate(compressedSize * 24, 16);
 
@@ -2318,7 +2327,7 @@ void CreateCrateObject()
 		meshCPUIndex, meshGPUIndex,
 		vertexFlags, 24, 
 		compressedSize, 
-		2, 52, 
+		2, 52, TRISTRIPS,
 		sphere, 
 		vertexAlloc, indexAlloc,
 		-1, -1
@@ -2334,7 +2343,7 @@ void CreateCrateObject()
 
 	CreateGPUGeometryRenderable(gpuGeomRenderable, crateMatrix, geomDetailsIndex, rendGeomCPUData->renderableMeshStart, rendGeomCPUData->renderableMeshCount);
 
-	CreateRenderable(cpuMeshRenderable, gpuMeshRenderable, Identity4f(), gpuGeomRenderable, materialRangeIndex, materialRangeCount, blendRangesIndex, meshGPUIndex, 1, 0);
+	CreateRenderable(cpuMeshRenderable, gpuMeshRenderable, Identity4f(), gpuGeomRenderable, materialRangeIndex, materialRangeCount, blendRangesIndex, meshGPUIndex, 1);
 	
 	rendInst.UpdateDriverMemory(compressedVertexData, globalVertexBuffer, compressedSize * 24,  vertexAlloc, TransferType::CACHED);
 	rendInst.UpdateDriverMemory(BoxIndices, globalIndexBuffer,  sizeof(BoxIndices),  indexAlloc, TransferType::CACHED);
@@ -2468,17 +2477,17 @@ void SMBGeometricalObject(SMBGeoChunk* geoDef, SMBFile* file, int textureBase, i
 		{
 		case PosPack6_CNorm_C16Tex1_Bone2:
 		{
-			vertexFlags = POSITION | TEXTURE0 | NORMAL | BONES2;
+			vertexFlags = POSITION4 | TEXTURE0 | NORMAL | BONES2;
 			break;
 		}
 		case PosPack6_C16Tex2_Bone2:
 		{
-			vertexFlags = POSITION | TEXTURE0 | TEXTURE1 | BONES2;
+			vertexFlags = POSITION4 | TEXTURE0 | TEXTURE1 | BONES2;
 			break;
 		}
 		case PosPack6_C16Tex1_Bone2:
 		{
-			vertexFlags = POSITION | TEXTURE0 | BONES2;
+			vertexFlags = POSITION4 | TEXTURE0 | BONES2;
 			break;
 		}
 		}
@@ -2524,13 +2533,13 @@ void SMBGeometricalObject(SMBGeoChunk* geoDef, SMBFile* file, int textureBase, i
 			meshCPUIndex + i, meshGPUIndex + i,
 			vertexFlags, vertexCount, 
 			vertexSize, 2, 
-			indexCount,
+			indexCount, TRISTRIPS,
 			geoDef->spheres[i], 
 			vertexAlloc, indexAlloc,
 			vertexAndIndicesAlloc.OffsetInAllocator(vertexData), vertexAndIndicesAlloc.OffsetInAllocator(indices)
 		);
 
-		CreateRenderable(cpuMeshRenderable + i, gpuMeshRenderable + i, Identity4f(), gpuGeomRenderable, materialRangeIndex + i, materialRangeCount, blendRangesIndex, meshGPUIndex + i, 1, 0);
+		CreateRenderable(cpuMeshRenderable + i, gpuMeshRenderable + i, Identity4f(), gpuGeomRenderable, materialRangeIndex + i, materialRangeCount, blendRangesIndex, meshGPUIndex + i, 1);
 	}
 
 	CreateSphereDebugStruct(geoDef->axialBox, 24, Vector4f(1.0, 1.0, 1.0, 1.0), Vector4f(0.0, 1.0, 0.0, 0.0));
@@ -3598,9 +3607,12 @@ int CreateLightsAndShadowMapManager(
 
 	mainShadowMapManager.shadowMapObjectIDsAllocSize = maxObjCount;
 	mainShadowMapManager.shadowMapObjectIDsAlloc = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, sizeof(uint32_t), mainShadowMapManager.shadowMapObjectIDsAllocSize, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::R32_UINT, BufferAlignmentType::NO_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
+	mainShadowMapManager.shadowMapObjectIDsAllocTris = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, sizeof(uint32_t), mainShadowMapManager.shadowMapObjectIDsAllocSize, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::R32_UINT, BufferAlignmentType::NO_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
 	mainShadowMapManager.shadowMapObjectCountAlloc = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, sizeof(uint32_t), 3, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
+	mainShadowMapManager.shadowMapObjectCountAllocTris = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, sizeof(uint32_t), 3, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
 	mainShadowMapManager.shadowMapIndirectBufferAllocSize = maxObjCount;
 	mainShadowMapManager.shadowMapIndirectBufferAlloc = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, GetDriverIndexedIndirectDrawCommandSize(), mainShadowMapManager.shadowMapIndirectBufferAllocSize, GetDriverIndexedIndirectDrawCommandAlign(), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator); ;
+	mainShadowMapManager.shadowMapIndirectBufferAllocTris = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, GetDriverIndexedIndirectDrawCommandSize(), mainShadowMapManager.shadowMapIndirectBufferAllocSize, GetDriverIndexedIndirectDrawCommandAlign(), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator); ;
 	
 	mainShadowMapManager.shadowMapViewProjAllocSize = maxObjCount;
 	mainShadowMapManager.shadowMapViewProjAlloc = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, sizeof(Matrix4f), mainShadowMapManager.shadowMapViewProjAllocSize, alignof(Matrix4f), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
@@ -3687,6 +3699,57 @@ int CreateLightsAndShadowMapManager(
 		if (PipelineHandleIndex() == smdpd.shadowMapPipeline)
 		{
 			mainAppLogger.AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("Shadow Map Pipeline failed creation"));
+			return -1;
+		}
+	}
+
+
+	{
+		ShaderResourceSetBuilder builder = GlobalRenderer::gRenderInstance.AllocateShaderResourceSet(mainDescriptorManagerIndex, shaderGraphHandles[SHADOWMAPDRAW], 0, MAX_FRAMES_IN_FLIGHT);
+
+		smdpd.shadowMapTrisDescriptorSet = builder();
+
+		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalMeshLocation, 0, 1, 0);
+		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalVertexBuffer, 0, 1, 1);
+		builder.BindBufferView(&genericMainShadowMapRSContext, &mainShadowMapManager.shadowMapObjectIDsAllocTris, 0, 1, 2);
+		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalRenderableLocation, 0, 1, 3);
+		builder.BindBufferView(&genericMainShadowMapRSContext, &mainShadowMapManager.shadowMapOffsetsAlloc, 0, 1, 4);
+		builder.BindBufferView(&genericMainShadowMapRSContext, &mainShadowMapManager.shadowMapAssignmentsAlloc, 0, 1, 5);
+		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &mainShadowMapManager.shadowMapViewProjAlloc, 0, 1, 6);
+		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &mainShadowMapManager.shadowMapAtlasViewsAlloc, 0, 1, 7);
+		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalGeometryDescriptionsLocation, 0, 1, 8);
+		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalGeometryRenderableLocation, 0, 1, 9);
+		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalLightBuffer, 0, 1, 10);
+		builder.BindBufferView(&genericMainShadowMapRSContext, &globalLightTypesBuffer, 0, 1, 11);
+
+		if (genericMainShadowMapRSContext.contextFailed)
+		{
+			genericMainShadowMapRSContext.contextLogger->ProcessMessage();
+			return -1;
+		}
+
+		std::array<ShaderResourceSetHandle, 1> descriptor = { smdpd.shadowMapTrisDescriptorSet };
+
+		GraphicsIntermediaryPipelineInfo pipeInfo = {
+
+			.vertexBufferHandle = ~0,
+			.vertexCount = 0,
+			.pipelinename = pipelineHandles[SHADERRESOURCECOUNT],
+			.descCount = 1,
+			.descriptorsetid = descriptor.data(),
+			.indexBufferHandle = globalIndexBuffer,
+			.indexSize = 2,
+			.indirectAllocation = mainShadowMapManager.shadowMapIndirectBufferAllocTris,
+			.indirectDrawCount = mainShadowMapManager.shadowMapIndirectBufferAllocSize,
+			.indirectCountAllocation = mainShadowMapManager.shadowMapObjectCountAllocTris
+		};
+
+
+		smdpd.shadowMapTrisPipeline = GlobalRenderer::gRenderInstance.CreateGraphicsPipelineObject(&pipeInfo);
+
+		if (PipelineHandleIndex() == smdpd.shadowMapTrisPipeline)
+		{
+			mainAppLogger.AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("Shadow Map Tri Pipeline failed creation"));
 			return -1;
 		}
 	}
@@ -4346,9 +4409,12 @@ int CreateLightsAndShadowMapManager(
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapOffsetsAlloc, 0, 1, 3);
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapCountsAlloc, 0, 1, 4);
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapObjectIDsAlloc, 0, 1, 5);
+		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapObjectIDsAllocTris, 1, 1, 5);
 
 		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapObjectCountAlloc, 0, 1, 6);
 		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapIndirectBufferAlloc, 0, 1, 7);
+		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapObjectCountAllocTris, 1, 1, 6);
+		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapIndirectBufferAllocTris, 1, 1, 7);
 
 		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &globalRenderableLocation, 0, 1, 8);
 		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &globalMeshLocation, 0, 1, 9);
@@ -4943,6 +5009,7 @@ int ApplicationLoop::InitializeRuntime()
 	pipelineHandles[OUTLINE] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[OUTLINE], pdsHandles[5], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
 	pipelineHandles[FULLSCREEN] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[FULLSCREEN], pdsHandles[6], fullScreenFrameGraphs.data(), frameRenderPassSelection.data() + 2, subPassSelection.data(), 1);
 	pipelineHandles[SHADOWMAPDRAW] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[SHADOWMAPDRAW], pdsHandles[7], shadowMapFrameGraphs.data(), shadowMapFrameRenderPassSelection.data(), shadowMapFrameSubRenderPassSelection.data(), 2);
+	pipelineHandles[SHADERRESOURCECOUNT] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[SHADOWMAPDRAW], pdsHandles[13], shadowMapFrameGraphs.data(), shadowMapFrameRenderPassSelection.data(), shadowMapFrameSubRenderPassSelection.data(), 2);
 	pipelineHandles[JOINTVISUAL] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[JOINTVISUAL], pdsHandles[8], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
 	pipelineHandles[UIDRAWING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UIDRAWING], pdsHandles[9], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
 	pipelineHandles[UIOBJECTDRAWING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UIOBJECTDRAWING], pdsHandles[10], frameGraphs.data(), frameRenderPassSelection.data() + 2, subPassSelection.data(), 1);
@@ -5227,7 +5294,7 @@ int CreateMaterialRange(int gpuMaterialRangeID, int count, int* ids)
 	return 0;
 }
 
-int CreateRenderable(int meshCPURenderableIndex, int meshGPURenderableIndex, const Matrix4f& mat, int geomIndex,  int materialStart, int materialCount, int blendStart, int meshIndex, int instanceCount, int topologyType)
+int CreateRenderable(int meshCPURenderableIndex, int meshGPURenderableIndex, const Matrix4f& mat, int geomIndex,  int materialStart, int materialCount, int blendStart, int meshIndex, int instanceCount)
 {
 	RenderableMeshCPUData* meshCpuRenderable = nullptr;
 
@@ -5253,7 +5320,6 @@ int CreateRenderable(int meshCPURenderableIndex, int meshGPURenderableIndex, con
 	
 	renderable.geomIndex = geomIndex;
 	renderable.transform = mat;
-	renderable.meshTopologyType = topologyType;
 
 	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&renderable, globalRenderableLocation, sizeof(GPUMeshRenderable), sizeof(GPUMeshRenderable) * meshGPURenderableIndex, TransferType::CACHED);
 
@@ -5322,7 +5388,7 @@ int CreateMaterial(
 int CreateMeshHandle(
 	int meshCPUDataIndex, int meshGPUDataIndex,
 	int vertexFlags, int vertexCount, int vertexStride,
-	int indexStride, int indexCount,
+	int indexStride, int indexCount, PrimitiveType topology,
 	Sphere& sphere,
 	int gpuVertexAlloc, int gpuIndexAlloc,
 	int cpuVertexAlloc, int cpuIndexAlloc
@@ -5372,6 +5438,20 @@ int CreateMeshHandle(
 	handles.indexCount = mesh->indicesCount;
 	handles.firstIndex = gpuIndexAlloc / mesh->indexSize;
 	handles.vertexByteOffset = gpuVertexAlloc;
+	handles.topology = topology;
+
+	switch (topology)
+	{
+	case TRIANGLES:
+		handles.topology = 1;
+		break;
+	case TRISTRIPS:
+		handles.topology = 0;
+		break;
+	default:
+		mainAppLogger.AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("Invalid topology submitted for binning"));
+		break;
+	}
 
 	memcpy(&handles.sphere, &sphere, sizeof(Vector4f));
 
@@ -6721,7 +6801,7 @@ void CreateGPUGenericObjects()
 	CreateMeshHandle(
 		meshCPUIndex, meshGPUIndex,
 		0, 0, 0,
-		1, 0,
+		1, 0, TRISTRIPS,
 		sphere,
 		0, 0,
 		-1, -1
@@ -6737,7 +6817,7 @@ void CreateGPUGenericObjects()
 
 	CreateGPUGeometryRenderable(gpuGeomRenderable, Identity4f(), geomDetailsIndex, gpuMeshRendrables, 1);
 
-	CreateRenderable(cpuMeshRenderable, gpuMeshRendrables, Identity4f(), gpuGeomRenderable, materialRangeIndex, 1, blendRangesIndex, meshGPUIndex, 1, 0);
+	CreateRenderable(cpuMeshRenderable, gpuMeshRendrables, Identity4f(), gpuGeomRenderable, materialRangeIndex, 1, blendRangesIndex, meshGPUIndex, 1);
 }
 
 int CreateUITools(int maxUIContainers)

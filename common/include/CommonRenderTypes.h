@@ -429,7 +429,7 @@ struct AttachmentInstance
 
 enum VertexComponents
 {
-	POSITION = 1,
+	POSITION4 = 1,
 	TEXTURE0 = 2,
 	TEXTURE1 = 4,
 	TEXTURE2 = 8,

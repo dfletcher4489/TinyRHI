@@ -15,19 +15,19 @@ layout(set = 0, binding = 1) uniform usamplerBuffer globalMeshPointCounts;
 layout(set = 0, binding = 2) uniform usamplerBuffer globalMeshSpotCounts;
 layout(set = 0, binding = 3, r32ui) uniform uimageBuffer globalSMRenderableStart;
 layout(set = 0, binding = 4, r32ui) uniform uimageBuffer globalSMRenderableCount;
-layout(set = 0, binding = 5, r32ui) uniform uimageBuffer globalSMRenderableIndices;
+layout(set = 0, binding = 5, r32ui) uniform uimageBuffer globalSMRenderableIndices[NumTopologies];
 
 layout(set = 0, binding = 6) writeonly buffer commandCounts 
 {
     uint visibleCount;
     uint invisibleCount;
     uint shadowMapDrawIndexOffset;
-} cCounts;
+} cCounts[NumTopologies];
 
 layout(set = 0, binding = 7) writeonly buffer Commands 
 {
 	IndexedIndirectCommand commands[];
-} cmdBuffer;
+} cmdBuffer[NumTopologies];
 
 layout(set = 0, binding = 8) readonly buffer RENDBuffer
 {
@@ -40,8 +40,8 @@ layout(set = 0, binding = 9) readonly buffer PMBuffer
 } perModelBuffer;
 
 shared uint allocIndex;
-shared uint visibleCount;
-shared uint invisibleCount;
+shared uint visibleCount[NumTopologies];
+shared uint invisibleCount[NumTopologies];
 
 layout (local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
 
@@ -51,14 +51,23 @@ void main()
 
     if (gl_LocalInvocationID.x == 0)
     {
+        for (uint i = 0; i<NumTopologies; i++)
+        {
+            
+            visibleCount[i] = 0;
+            invisibleCount[i] = 0;
+        }
+
         allocIndex = 0;
-        visibleCount = 0;
-        invisibleCount = 0;
     }
 
     barrier();
 
     int lightMeshCount = -1;
+
+    uint meshTopologyIndex = 0;
+
+    uint meshIndex = 0;
 
     if (gs.objCount > lIndex)
     {
@@ -67,40 +76,46 @@ void main()
         uint meshSpotCount = uint(texelFetch(globalMeshSpotCounts, int(lIndex)).r);
 
         lightMeshCount = int(meshPointCount + meshSpotCount + meshDirectCount);
+
+        meshIndex = rends.renderables[lIndex].meshIndex;
+
+        meshTopologyIndex = perModelBuffer.objects[meshIndex].meshTopologyType;
     }
 
-    uint wgVisibleCount = atomicAdd(visibleCount, (lightMeshCount > 0) ? 1u : 0u);
-    uint wgInvisibleCount = atomicAdd(invisibleCount, (lightMeshCount == 0) ? 1u : 0u);
+    uint wgVisibleCount = atomicAdd(visibleCount[meshTopologyIndex], (lightMeshCount > 0) ? 1u : 0u);
+    uint wgInvisibleCount = atomicAdd(invisibleCount[meshTopologyIndex], (lightMeshCount == 0) ? 1u : 0u);
     uint smStartIndex = atomicAdd(allocIndex, uint(max(lightMeshCount, 0)));
 
     barrier();
 
     if (gl_LocalInvocationID.x == 0)
     {
-        visibleCount = atomicAdd(cCounts.visibleCount, visibleCount);
-        invisibleCount = atomicAdd(cCounts.invisibleCount, invisibleCount);
-        allocIndex = atomicAdd(cCounts.shadowMapDrawIndexOffset, allocIndex);
+        for (uint i = 0; i<NumTopologies; i++)
+        {
+            visibleCount[i] = atomicAdd(cCounts[i].visibleCount, visibleCount[i]);
+            invisibleCount[i] = atomicAdd(cCounts[i].invisibleCount, invisibleCount[i]);
+        }
+
+        allocIndex = atomicAdd(cCounts[0].shadowMapDrawIndexOffset, allocIndex);
     }
 
     barrier();
 
     if (gs.objCount > lIndex)
     {
-        uint writeOutIndex = (lightMeshCount == 0) ? (gs.objCount-1)-(invisibleCount+wgInvisibleCount) : (visibleCount+wgVisibleCount);
+        uint writeOutIndex = (lightMeshCount == 0) ? (gs.objCount-1)-(invisibleCount[meshTopologyIndex]+wgInvisibleCount) : (visibleCount[meshTopologyIndex]+wgVisibleCount);
     
         smStartIndex += allocIndex;
 
-        uint meshIndex = rends.renderables[lIndex].meshIndex;
-    
-        imageStore(globalSMRenderableIndices, int(writeOutIndex), uvec4(lIndex, 0, 0, 0));
+        imageStore(globalSMRenderableIndices[meshTopologyIndex], int(writeOutIndex), uvec4(lIndex, 0, 0, 0));
         imageStore(globalSMRenderableStart, int(lIndex), uvec4(smStartIndex, 0, 0, 0));
         imageStore(globalSMRenderableCount, int(lIndex), uvec4(uint(lightMeshCount), 0, 0, 0));
     
-        cmdBuffer.commands[writeOutIndex].instanceCount = uint(lightMeshCount);
-        cmdBuffer.commands[writeOutIndex].firstIndex = perModelBuffer.objects[meshIndex].firstIndex;
-        cmdBuffer.commands[writeOutIndex].indexCount = perModelBuffer.objects[meshIndex].indexCount;
-        cmdBuffer.commands[writeOutIndex].firstInstance = 0;
-        cmdBuffer.commands[writeOutIndex].vertexOffset = 0;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].instanceCount = uint(lightMeshCount);
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].firstIndex = perModelBuffer.objects[meshIndex].firstIndex;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].indexCount = perModelBuffer.objects[meshIndex].indexCount;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].firstInstance = 0;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].vertexOffset = 0;
     }
 
 	return;

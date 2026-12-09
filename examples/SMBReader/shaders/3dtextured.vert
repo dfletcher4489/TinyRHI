@@ -120,7 +120,7 @@ void main()
             offset += 4;
         }
 
-        if ((comp & POSITION) == POSITION)
+        if (((comp & POSITION4) == POSITION4) || ((comp & POSITION3) == POSITION3))
         {
             mat4 VP = gs.proj * gs.view;
             vec4 intPos = vec4(pack6decomp(offset, lGeomDetails.minMaxBox), 1.0f);
@@ -173,15 +173,14 @@ void main()
             offset += 16;
         }
 
-        if ((comp & POSITION) == POSITION)
+        if ((comp & POSITION4) == POSITION4)
         {
             mat4 MVP = gs.proj * gs.view;
             vec4 intPos = ReconstructVEC4(offset);
             gl_Position = MVP * worldMatrix * intPos;
             worldPosition = worldMatrix * intPos;
         }
-
-        if ((comp & POSITION3) == POSITION3)
+        else if ((comp & POSITION3) == POSITION3)
         {
             mat4 MVP = gs.proj * gs.view;
             vec4 intPos = vec4(ReconstructVEC3(offset), 1.0);

@@ -3,7 +3,7 @@
 #define DEBUG_DRAW_TYPE_BOX 1
 #define DEBUG_DRAW_TYPE_SPHERE 2
 
-#define POSITION 1u
+#define POSITION4 1u
 #define TEXTURES1 2u
 #define TEXTURES2 4u
 #define TEXTURES3 8u
@@ -26,6 +26,7 @@
 #define ConstantAlpha 1u
 #define BlendMap 2u
 
+#define NumTopologies 2u
 #define TriStrips 0u
 #define TriLists 1u
 
@@ -76,7 +77,7 @@ struct MeshRenderable
 	uint materialStart;
 	uint blendLayersStart;
 	uint materialCount;
-	uint meshTopologyType;
+	uint pad1;
     uint pad2;
 	mat4 transform;
 	mat4 adjointMatrix;
@@ -89,7 +90,7 @@ struct MeshDetails
     uint indexCount;
 	uint firstIndex;
     uint vertexByteOffset;
-    uint pad1;
+    uint meshTopologyType;
 	uint pad2;
 	uint pad3;
     vec4 sphere;

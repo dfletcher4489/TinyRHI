@@ -654,7 +654,7 @@ int LoadGLBMeshes(GLBCursor* cursor, ModelData* outData, GLTFRoot* root, Allocat
 				}
 				else if (compSize == 16)
 				{
-					currOut->modelComponentFlags |= POSITION;
+					currOut->modelComponentFlags |= POSITION4;
 				}
 				break;
 			case VertexUsage::NORMAL:

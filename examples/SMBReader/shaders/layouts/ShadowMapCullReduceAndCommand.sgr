@@ -19,11 +19,11 @@
 		</ShaderResourceItem>
 		<ShaderResourceItem type="bufferView" used="c" rw="write">
 		</ShaderResourceItem>
-		<ShaderResourceItem type="bufferView" used="c" rw="write">
+		<ShaderResourceItem type="bufferView" used="c" rw="write" count="2">
 		</ShaderResourceItem>
-		<ShaderResourceItem type="storage" used="c" rw="write">
+		<ShaderResourceItem type="storage" used="c" rw="write" count="2">
 		</ShaderResourceItem>
-		<ShaderResourceItem type="storage" used="c" rw="write">
+		<ShaderResourceItem type="storage" used="c" rw="write" count="2">
 		</ShaderResourceItem>
 		<ShaderResourceItem type="storage" used="c" rw="read">
 		</ShaderResourceItem>

@@ -1,0 +1,10 @@
+<PipelineDescription sampLo="1" sampHi="1">
+	<PrimitiveType type="trilists">
+	</PrimitiveType>
+	<CullMode mode="none" winding="ccw">
+	</CullMode>
+	<DepthTest op="less" write="true">
+	</DepthTest>
+	<BlendAttachment enable="false" srcColor="one" dstColor="zero" colorOp="add" srcAlpha="one" dstAlpha="zero" alphaOp="add">
+	</BlendAttachment>
+</PipelineDescription>

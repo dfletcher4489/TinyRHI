@@ -22,7 +22,7 @@ layout(push_constant) uniform GlobalContext
 layout(set = 0, binding = 0) writeonly buffer Commands
 {
 	IndexedIndirectCommand commands[];
-} cmdBuffer[2];
+} cmdBuffer[NumTopologies];
 
 layout(set = 0, binding = 1) buffer PMBuffer 
 {
@@ -37,13 +37,13 @@ layout(set = 0, binding = 2) uniform CameraData
      Frustum f;
 } cData;
 
-layout(set = 0, binding = 3, r32ui) uniform uimageBuffer globalRenderableIndices[2];
+layout(set = 0, binding = 3, r32ui) uniform uimageBuffer globalRenderableIndices[NumTopologies];
 
 layout(set = 0, binding = 4) writeonly buffer commandCounts
 {
     uint visibleCount;
     uint invisibleCount;
-} cCounts[2];
+} cCounts[NumTopologies];
 
 layout(set = 0, binding = 5) buffer RENDBuffer
 {
@@ -171,8 +171,8 @@ bool CheckAllPlanesAgainstSphere(mat4 worldMatrix, vec4 inSphere)
    return true; 
 }
 
-shared uint wgVisibleCount[2];
-shared uint wgInvisibleCount[2];
+shared uint wgVisibleCount[NumTopologies];
+shared uint wgInvisibleCount[NumTopologies];
 
 layout (local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
 
@@ -182,10 +182,11 @@ void main()
 
     if (gl_LocalInvocationID.x == 0)
     {
-        wgVisibleCount[0] = 0;
-        wgInvisibleCount[0] = 0;
-        wgVisibleCount[1] = 0;
-        wgInvisibleCount[1] = 0;
+        for (uint i = 0; i<NumTopologies; i++)
+        {
+            wgVisibleCount[i] = 0;
+            wgInvisibleCount[i] = 0;
+        }
     }
 
     barrier();
@@ -202,6 +203,8 @@ void main()
 
         meshDetailsIndex = rends.renderables[index].meshIndex;
 
+        meshTopologyIndex = perModelBuffer.objects[meshDetailsIndex].meshTopologyType;
+
         GeometryDetails lGeomDetails = geomDetails.details[geomRends.geomRenderables[geomRenderableIndex].geomDescIndex];
 
         mat4 worldM = geomRends.geomRenderables[geomRenderableIndex].transform * rends.renderables[index].transform;
@@ -211,8 +214,6 @@ void main()
         rends.renderables[index].adjointMatrix = mat4(AdjointMatrix(worldM));
 
         visible = uint(CheckAllPlanesAgainstAABB(lGeomDetails.minMaxBox, worldM));
-
-        meshTopologyIndex = rends.renderables[index].meshTopologyType != 0 ? 1 : 0;
     }
 
     uint invisibleIndex = atomicAdd(wgInvisibleCount[meshTopologyIndex], (visible == 0) ? 1u : 0u);
@@ -222,10 +223,11 @@ void main()
 
     if (gl_LocalInvocationID.x == 0)
     {
-       wgVisibleCount[0] = atomicAdd(cCounts[0].visibleCount, wgVisibleCount[0]);
-       wgInvisibleCount[0] = atomicAdd(cCounts[0].invisibleCount, wgInvisibleCount[0]);
-       wgVisibleCount[1] = atomicAdd(cCounts[1].visibleCount, wgVisibleCount[1]);
-       wgInvisibleCount[1] = atomicAdd(cCounts[1].invisibleCount, wgInvisibleCount[1]);
+        for (uint i = 0; i<NumTopologies; i++)
+        {
+           wgVisibleCount[i] = atomicAdd(cCounts[i].visibleCount, wgVisibleCount[i]);
+           wgInvisibleCount[i] = atomicAdd(cCounts[i].invisibleCount, wgInvisibleCount[i]);
+        }
     }
 
     barrier();

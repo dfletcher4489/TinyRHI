@@ -8,12 +8,14 @@ set (PROJECT_NAME "SMBReader")
 set (APP_INCLUDES 
 "${CMAKE_CURRENT_SOURCE_DIR}/include/" 
 "${CMAKE_CURRENT_SOURCE_DIR}/smb/include/"
+"${CMAKE_CURRENT_SOURCE_DIR}/shaders/include/"
 )
 
 file(GLOB APP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/smb/src/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
-file(GLOB APP_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/smb/include/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/include/*.h")
+file(GLOB APP_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/smb/include/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/include/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/include/*.iglsl")
 file(GLOB GLOBAL_SHADERS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/layouts/*.sgr" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.vert" 
-"${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.comp" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.frag")
+                         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.comp" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.frag" 
+                         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/include/*.iglsl")
 
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/shaders/compiled)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/assets)

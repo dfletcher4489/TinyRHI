@@ -59,7 +59,7 @@ void main()
     vec3 gridMinPoints = (vec3(x, y, z) * cellDiv) + gs.grid.min.xyz;
     vec3 gridMaxPoints = gridMinPoints + cellDiv;
 
-    AABB gridAABB;
+    AxisBox gridAABB;
 
     gridAABB.min = vec4(gridMinPoints, 1.0);
     gridAABB.max = vec4(gridMaxPoints, 1.0);
@@ -76,7 +76,7 @@ void main()
 
             mat4 worldM = geomRends.geomRenderables[currentRenderableGeom].transform * rends.renderables[i].transform;
 
-            AABB outObjTransform = TransformAABBArvo(worldM, lGeomDetails.minMaxBox);
+            AxisBox outObjTransform = TransformAABBArvo(worldM, lGeomDetails.minMaxBox);
 
             bool intersect = AABBIntersect(gridAABB, outObjTransform);
 

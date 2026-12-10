@@ -13,12 +13,15 @@
 #include "StringUtils.h"
 #include "TextureDictionary.h"
 #include "ThreadManager.h"
-#include "UI.h"
 #include "WindowManager.h"
 
 #if defined(_WIN32)
 #include "WinOSFile.h"
 #endif
+
+#include "Lights.iglsl"
+#include "Mesh.iglsl"
+#include "UI.iglsl"
 
 #include <array>
 #include <bit>
@@ -174,83 +177,6 @@ static std::array<StringView, 1> mainLayoutAttachments =
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("ShadowAtlasUse.adf")
 };
 
-enum MaterialFlags
-{
-	ALPHACUTTOFFMAP = 1,
-	TANGENTNORMALMAPPED = 2,
-	ALBEDOMAPPED = 4,
-	WORLDNORMALMAPPED = 8,
-	VERTEXNORMAL = 16
-};
-
-struct GPUMaterial
-{
-	uint32_t materialFlags;
-	float shininess;
-	uint32_t unused2;
-	uint32_t unused3;
-	Vector4f albedoColor;
-	Vector4ui textureHandles; // y - normalMapCoordinates // x- albedo
-	Vector4f emissiveColor;
-	Vector4f specularColor;
-};
-
-struct GPUMeshRenderable
-{
-	uint32_t meshIndex;
-	uint32_t instanceCount;
-	uint32_t geomIndex;
-	uint32_t materialStart;
-	uint32_t blendLayersStart;
-	uint32_t materialCount;
-	uint32_t pad1;
-	uint32_t pad2;
-	Matrix4f transform;
-	Matrix4f adjointMatrix;
-};
-
-struct GPUMeshDetails
-{
-	uint32_t vertexFlags;
-	uint32_t stride;
-	uint32_t indexCount;
-	uint32_t firstIndex;
-	uint32_t vertexByteOffset;
-	uint32_t topology;
-	uint32_t pad2;
-	uint32_t pad3;
-	Sphere sphere;
-};
-
-struct GPUGeometryDetails
-{
-	AxisBox minMaxBox;
-};
-
-struct GPUGeometryRenderable
-{
-	uint32_t geomDescIndex;
-	uint32_t renderableStart;
-	uint32_t renderableCount;
-	uint32_t pad1;
-	Matrix4f transform;
-};
-
-enum BlendMaterialType : uint32_t
-{
-	ConstantAlpha = 1,
-	BlendMap = 2,
-};
-
-struct GPUBlendDetails
-{
-	BlendMaterialType type;
-	union {
-		float alphaBlend;
-		uint32_t alphaMapHandle;
-	};
-};
-
 struct IndirectDrawData
 {
 	AllocationInstanceIndex commandBufferAlloc;
@@ -310,35 +236,6 @@ struct GPULightPartition
 	PipelineHandleIndex worldSpacePrefixSumPipeline;
 };
 
-enum class LightType : uint32_t
-{
-	DIRECTIONAL = 0,
-	POINT = 1,
-	SPOT = 2,
-};
-
-struct GPULightSource
-{
-	Vector4f color; //w is intensity;
-	Vector4f pos; //w is radius for point right
-	Vector4f direction; //w is shadowmap
-	Vector4f ancillary; //for spot, x, y are cosine theta cutoffs, for point x is fov for perspective
-};
-
-enum class DebugDrawType : uint32_t
-{
-	DEBUGBOX = 1,
-	DEBUGSPHERE = 2,
-};
-
-struct GPUDebugRenderable
-{
-	Vector4f center; // fourth component is radius for sphere type
-	Vector4f scale;
-	Vector4f color;
-	Vector4f halfExtents;
-};
-
 struct ShadowMapBase
 {
 	AttachmentGraphInstanceIndex frameGraphIndex;
@@ -393,14 +290,6 @@ struct ShadowMapDebugPipelineData
 	PipelineHandleIndex shadowMapTrisPipeline;
 	ShaderResourceSetHandle shadowMapDescriptorSet;
 	ShaderResourceSetHandle shadowMapTrisDescriptorSet;
-};
-
-struct ShadowMapView
-{
-	float xOff;
-	float yOff;
-	float xScale;
-	float yScale;
 };
 
 struct GeometryCPUData
@@ -458,7 +347,7 @@ struct GPUCursorInfo
 	uint32_t currentButtonClicked;
 };
 
-struct Font
+struct CPUFontDataStruct
 {
 	uint32_t pictureHeight, pictureWidth;
 	uint32_t cellWidth, cellHeight;
@@ -501,8 +390,8 @@ static AllocationInstanceIndex globalVertexBuffer;
 static int globalVertexBufferSize = 1024 * KiB;
 
 static int globalLightBufferSize = 16 * KiB;
-static int globalLightMax = globalLightBufferSize / sizeof(GPULightSource);
-static int globalLightTypesBufferSize = globalLightMax * sizeof(LightType);
+static int globalLightMax = globalLightBufferSize / sizeof(LightSource);
+static int globalLightTypesBufferSize = globalLightMax * sizeof(uint32_t);
 
 static AllocationInstanceIndex globalLightTypesBuffer;
 static AllocationInstanceIndex globalLightBuffer;
@@ -551,15 +440,15 @@ static std::atomic<int> globalMeshCount = 0;
 static std::atomic<int> globalDebugStructCount = 0;
 static std::atomic<int> globalMaterialRangeCount = 0;
 
-static const int globalMaterialsMax = globalMaterialsSize / sizeof(GPUMaterial);
-static const int globalBlendDetailMax = globalBlendDetailsSize / sizeof(GPUBlendDetails);
+static const int globalMaterialsMax = globalMaterialsSize / sizeof(Material);
+static const int globalBlendDetailMax = globalBlendDetailsSize / sizeof(BlendDetails);
 static const int globalBlendRangeMax = globalBlendRangesSize / sizeof(uint32_t);
 static const int globalMaterialRangeMax = globalMaterialIndicesSize / sizeof(uint32_t);
-static const int globalRenderableMax = globalRenderableSize / sizeof(GPUMeshRenderable);
-static const int globalDebugStructMaxCount = globalDebugStructAllocSize / sizeof(GPUDebugRenderable);
-static const int globalMeshCountMax = globalMeshSize / sizeof(GPUMeshDetails);
-static const int globalGeometryDescriptionsCountMax = globalGeometryDescriptionsSize / sizeof(GPUGeometryDetails);
-static const int globalGeometryRenderableCountMax = globalGeometryRenderableSize / sizeof(GPUGeometryRenderable);
+static const int globalRenderableMax = globalRenderableSize / sizeof(MeshRenderable);
+static const int globalDebugStructMaxCount = globalDebugStructAllocSize / sizeof(DebugDrawStruct);
+static const int globalMeshCountMax = globalMeshSize / sizeof(MeshDetails);
+static const int globalGeometryDescriptionsCountMax = globalGeometryDescriptionsSize / sizeof(GeometryDetails);
+static const int globalGeometryRenderableCountMax = globalGeometryRenderableSize / sizeof(GeometryRenderable);
 
 static bool showJoints = false;
 
@@ -593,14 +482,14 @@ static AllocationInstanceIndex debugTypesCounts;
 static PipelineHandleIndex debugClassificationHandle;
 static PipelineHandleIndex debugSphereHandle;
 
-static GPULightSource mainPointLight = { 
+static LightSource mainPointLight = { 
 	.color = Vector4f(229, 211, 191, 15.0), 
 	.pos = Vector4f(-1.0f, 2.0f, 1.0f, 20.5f),
 	.direction = Vector4f(0.54,0.75,0.38,0.0), 
 	.ancillary = Vector4f(0.0,0.0,0.0,DegToRad(90))
 };
 
-static GPULightSource mainDirectionalLight =
+static LightSource mainDirectionalLight =
 {
 	.color = Vector4f(229.0, 211.0, 191.0, 2.0),
 	.pos = Vector4f(0.0,0.0,0.0,0.0),
@@ -608,7 +497,7 @@ static GPULightSource mainDirectionalLight =
 	.ancillary = Vector4f(0.001,0.0018,0.0012,0.0),
 };
 
-static GPULightSource mainSpotLight =
+static LightSource mainSpotLight =
 {
 	.color = Vector4f(229.0, 211.0, 191.0, 50.5),
 	.pos = Vector4f(-10.0,5.0, 5.0,50.0),
@@ -812,7 +701,7 @@ static int globalUICount = 0;
 static int globalUIMaxDepth = 3;
 static Vector2i tempCursorPos = { 200, 200 };
 
-static Font mainFontData[16];
+static CPUFontDataStruct mainFontData[16];
 static int mainFontImage[16];
 static int globalUIFontAllocIndex = 0;
 static DeviceSlabAllocator globalUIFontWidths{ 16 * KiB, STRING_VIEW_FROM_LITERAL("Global Device UI Font Widths Data"), &mainAppLogger };
@@ -830,7 +719,7 @@ static UIContainer mainContainer =
 
 static UIContainer mainLeftContainer =
 {
-	.bitfields = {MAKE_TYPE_SPECIFIC_DATA(ROUNDED_CORNERS | BORDERS) | MAKE_ORIENTATION(VERTICAL_ORIENTATION) | MAKE_TYPE(0) | MAKE_DEPTH(1), PACK_PARENT_CHILD_INFO(0, 1, 2), 0, 0},
+	.bitfields = {MAKE_TYPE_SPECIFIC_DATA(ROUNDED_CORNERS | BORDERED_CONTAINER) | MAKE_ORIENTATION(VERTICAL_ORIENTATION) | MAKE_TYPE(0) | MAKE_DEPTH(1), PACK_PARENT_CHILD_INFO(0, 1, 2), 0, 0},
 	.color = MAKE_COLOR(45.0, 48.0, 56.0, 1.0),
 	.padding = {0.05, 0.05, 1.0 / 60.0, 1.0 / 60.0 },
 	.relativeContainerSize = {0.30f, .9f},
@@ -867,17 +756,15 @@ struct WindowSize
 
 static int globalJointCreated = 0;
 
-static PipelineHandleIndex globalSpherePipeline{};
-
 static bool ExecuteCommands(const StringView& command, int argCount);
 static void SetPositionOfGeometry(int geomIndex, const Vector3f& pos);
 static void CreateCrateObject();
 static void ScanSTDIN(void*);
-static int AddLight(GPULightSource lightDesc, LightType type);
-static void UpdateLight(GPULightSource& lightDesc, int lightIndex);
+static int AddLight(LightSource lightDesc, int type);
+static void UpdateLight(LightSource& lightDesc, int lightIndex);
 static int CreateBlendRange(int gpuBlendRangeID, int* blendIDs, int blendCount);
-static int CreateBlendDetails(int gpuBlendDescID, BlendMaterialType type, float constantAlpha);
-static int CreateBlendDetails(int gpuBlendDescID, BlendMaterialType type, int mapID);
+static int CreateBlendDetails(int gpuBlendDescID, int type, float constantAlpha);
+static int CreateBlendDetails(int gpuBlendDescID, int type, int mapID);
 static TextureIndex ReadCubeImage(StringView* name, int textureCount, TextureIOType ioType);
 static TextureIndex ReadCubeImageUploadByFile(StringView* name, int textureCount, TextureIOType ioType);
 static int Read2DImage(StringView* name, int mipCounts, TextureIOType ioType);
@@ -978,7 +865,7 @@ static void CreateGPUGenericObjects();
 static int CreateUITools(int maxUIContainers);
 static int CreateFontTexture(StringView* fontName, StringView* fontDataName, uint32_t fontHeight, uint32_t globalHeightModifier, uint32_t globalWidthModifier);
 static void CreateUIText(UIContainer* container, const char* text, int textLength);
-static void CreateFontWidths(Font* font, char* fontData, uint32_t fontHeight, uint32_t globalHeightModifier, uint32_t globalWidthModifier);
+static void CreateFontWidths(CPUFontDataStruct* font, char* fontData, uint32_t fontHeight, uint32_t globalHeightModifier, uint32_t globalWidthModifier);
 
 ApplicationLoop::ApplicationLoop(ProgramArgs& _args) :
 	args(_args),
@@ -2304,8 +2191,8 @@ void CreateCrateObject()
 		return;
 	}
 
-	CreateBlendDetails(blendDetailsIndex, BlendMaterialType::ConstantAlpha, 1.0f);
-	CreateBlendDetails(blendDetailsIndex + 1, BlendMaterialType::BlendMap, blendMapped);
+	CreateBlendDetails(blendDetailsIndex, ConstantAlpha, 1.0f);
+	CreateBlendDetails(blendDetailsIndex + 1, BlendMap, blendMapped);
 
 	std::array blendIndices = { blendDetailsIndex, blendDetailsIndex + 1 };
 
@@ -2400,7 +2287,7 @@ void SMBGeometricalObject(SMBGeoChunk* geoDef, SMBFile* file, int textureBase, i
 		return;
 	}
 
-	CreateBlendDetails(blendDetailsIndex, BlendMaterialType::ConstantAlpha, 1.0f);
+	CreateBlendDetails(blendDetailsIndex, ConstantAlpha, 1.0f);
 
 	CreateBlendRange(blendRangesIndex, &blendDetailsIndex, 1);
 
@@ -2573,8 +2460,8 @@ int CreateSphereDebugStruct(const Vector4f& minExtent, const Vector4f& maxExtent
 
 int CreateSphereDebugStruct(const Vector3f& center, float r, uint32_t count, const Vector4f& scale, const Vector4f& color)
 {
-	GPUDebugRenderable drawStruct;
-	DebugDrawType type = DebugDrawType::DEBUGSPHERE;
+	DebugDrawStruct drawStruct;
+	uint32_t type = DEBUG_DRAW_TYPE_SPHERE;
 
 	int debugStructLocation = -1;
 
@@ -2595,8 +2482,8 @@ int CreateSphereDebugStruct(const Vector3f& center, float r, uint32_t count, con
 
 	drawStruct.halfExtents = Vector4f(r, std::bit_cast<float, uint32_t>(count), 1.0, 1.0);
 
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&drawStruct, globalDebugStructAlloc, sizeof(GPUDebugRenderable), sizeof(GPUDebugRenderable) * debugStructLocation, TransferType::CACHED);
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&type,  globalDebugTypesAlloc, sizeof(DebugDrawType), sizeof(DebugDrawType) * debugStructLocation, TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&drawStruct, globalDebugStructAlloc, sizeof(DebugDrawStruct), sizeof(DebugDrawStruct) * debugStructLocation, TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&type,  globalDebugTypesAlloc, sizeof(uint32_t), sizeof(uint32_t) * debugStructLocation, TransferType::CACHED);
 
 	return debugStructLocation;
 }
@@ -2621,8 +2508,8 @@ int CreateAABBDebugStruct(const Vector4f& boxMin, const Vector4f& boxMax, const 
 
 int CreateAABBDebugStruct(const Vector3f& center, const Vector4f& halfExtents, const Vector4f& scale, const Vector4f& color)
 {
-	DebugDrawType type = DebugDrawType::DEBUGBOX;
-	GPUDebugRenderable drawStruct;
+	uint32_t type = DEBUG_DRAW_TYPE_BOX;
+	DebugDrawStruct drawStruct;
 
 	int debugStructLocation = -1;
 
@@ -2642,8 +2529,8 @@ int CreateAABBDebugStruct(const Vector3f& center, const Vector4f& halfExtents, c
 	drawStruct.color = color;
 	drawStruct.halfExtents = halfExtents;
 
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&drawStruct, globalDebugStructAlloc, sizeof(GPUDebugRenderable), sizeof(GPUDebugRenderable) * debugStructLocation, TransferType::CACHED);
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&type, globalDebugTypesAlloc, sizeof(DebugDrawType), sizeof(DebugDrawType) * debugStructLocation, TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&drawStruct, globalDebugStructAlloc, sizeof(DebugDrawStruct), sizeof(DebugDrawStruct) * debugStructLocation, TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&type, globalDebugTypesAlloc, sizeof(uint32_t), sizeof(uint32_t) * debugStructLocation, TransferType::CACHED);
 
 	return debugStructLocation;
 }
@@ -2931,6 +2818,9 @@ void ProcessSMBFile(SMBFile *file, int arenaIndex)
 
 int CreateDebugCommandBuffers(int count)
 {
+	static uint32_t boxType = DEBUG_DRAW_TYPE_BOX;
+	static uint32_t sphereType = DEBUG_DRAW_TYPE_SPHERE;
+
 	debugIndirectDrawData.commandBufferCount = 0;
 	debugIndirectDrawData.commandBufferSize = count;
 
@@ -3003,8 +2893,6 @@ int CreateDebugCommandBuffers(int count)
 
 	indirectCullBuilder.BindBufferToShaderResource(&debugRSContext, &debugTypesCounts, 0, 1, 6);
 
-	static DebugDrawType boxType = DebugDrawType::DEBUGBOX;
-
 	indirectCullBuilder.UploadConstant(&debugRSContext, &boxType, 0);
 	indirectCullBuilder.UploadConstant(&debugRSContext, &debugIndirectDrawData.commandBufferSize, 1);
 
@@ -3057,7 +2945,7 @@ int CreateDebugCommandBuffers(int count)
 
 	indirectCullBuilder2.BindBufferToShaderResource(&debugRSContext, &debugTypesCounts, 0, 1, 6);
 
-	static DebugDrawType sphereType = DebugDrawType::DEBUGSPHERE;
+	
 
 	indirectCullBuilder2.UploadConstant(&debugRSContext, &sphereType, 0);
 	indirectCullBuilder2.UploadConstant(&debugRSContext, &debugIndirectDrawData.commandBufferSize, 1);
@@ -5147,9 +5035,9 @@ int ApplicationLoop::InitializeRuntime()
 	CreateUIText(&mainCenterContainer, globalUITestText, sizeof(globalUITestText) - 1);
 	CreateUIText(&mainRightContainer, globalUITestText2, sizeof(globalUITestText2) - 1);
 
-	AddLight(mainSpotLight, LightType::SPOT);
-	//AddLight(mainDirectionalLight, LightType::DIRECTIONAL);
-	AddLight(mainPointLight, LightType::POINT);
+	AddLight(mainSpotLight, LIGHT_TYPE_SPOT);
+	//AddLight(mainDirectionalLight, LIGHT_TYPE_DIRECTIONAL);
+	AddLight(mainPointLight, LIGHT_TYPE_POINT);
 	
 	c.CamLookAt(Vector3f(25.0 * -mainDirectionalLight.direction.x, 25.0 * -mainDirectionalLight.direction.y,  25.0 * -mainDirectionalLight.direction.z), Vector3f(0.0f, 0.0f, 0.0f), Vector3f(0.0f, 1.0f, 0.0f));
 
@@ -5309,7 +5197,7 @@ int CreateRenderable(int meshCPURenderableIndex, int meshGPURenderableIndex, con
 		mainAppLogger.AddLogMessage(LOGWARNING, STRING_VIEW_FROM_LITERAL("Data validation for GPU Renderable incorrect"));
 	}
 
-	GPUMeshRenderable renderable{};
+	MeshRenderable renderable{};
 
 	meshCpuRenderable->instanceCount = renderable.instanceCount = instanceCount;
 	meshCpuRenderable->meshIndex = renderable.meshIndex = meshIndex;
@@ -5318,10 +5206,10 @@ int CreateRenderable(int meshCPURenderableIndex, int meshGPURenderableIndex, con
 	meshCpuRenderable->meshBlendRangeCount = meshCpuRenderable->meshMaterialCount = renderable.materialCount = materialCount;
 	meshCpuRenderable->renderableIndex = meshGPURenderableIndex;
 	
-	renderable.geomIndex = geomIndex;
+	renderable.geomInstIndex = geomIndex;
 	renderable.transform = mat;
 
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&renderable, globalRenderableLocation, sizeof(GPUMeshRenderable), sizeof(GPUMeshRenderable) * meshGPURenderableIndex, TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&renderable, globalRenderableLocation, sizeof(MeshRenderable), sizeof(MeshRenderable) * meshGPURenderableIndex, TransferType::CACHED);
 
 	return 0;
 }
@@ -5334,7 +5222,7 @@ int CreateMaterial(
 	const Vector4f& color
 )
 {	
-	GPUMaterial material{};
+	Material material{};
 
 	uint32_t* ptr = material.textureHandles.comp;
 
@@ -5347,7 +5235,7 @@ int CreateMaterial(
 		ptr[i] = texturesIDs + i;
 	}
 
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&material, globalMaterialsLocation, sizeof(GPUMaterial), sizeof(GPUMaterial) * gpuMaterialID, TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&material, globalMaterialsLocation, sizeof(Material), sizeof(Material) * gpuMaterialID, TransferType::CACHED);
 
 	return 0;
 }
@@ -5363,13 +5251,13 @@ int CreateMaterial(
 	const Vector4f& emissiveColor
 )
 {
-	GPUMaterial material{};
+	Material material{};
 
 	uint32_t* ptr = material.textureHandles.comp;
 
 	material.albedoColor = diffuseColor;
-	material.emissiveColor = emissiveColor;
-	material.specularColor = specularColor;
+	material.emissive = emissiveColor;
+	material.specular = specularColor;
 	material.shininess = shininess;
 
 	material.materialFlags = flags;
@@ -5379,7 +5267,7 @@ int CreateMaterial(
 		ptr[i] = texturesIDs + i;
 	}
 
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&material, globalMaterialsLocation, sizeof(GPUMaterial), sizeof(GPUMaterial) * gpuMaterialID, TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&material, globalMaterialsLocation, sizeof(Material), sizeof(Material) * gpuMaterialID, TransferType::CACHED);
 
 	return 0;
 }
@@ -5430,23 +5318,23 @@ int CreateMeshHandle(
 
 	mesh->cpuIndices = cpuIndexAlloc;
 
-	GPUMeshDetails handles{};
+	MeshDetails handles{};
 
-	handles.vertexFlags = vertexFlags;
-	handles.stride = vertexStride;
+	handles.vertexComponents = vertexFlags;
+	handles.vertexStride = vertexStride;
 
 	handles.indexCount = mesh->indicesCount;
 	handles.firstIndex = gpuIndexAlloc / mesh->indexSize;
 	handles.vertexByteOffset = gpuVertexAlloc;
-	handles.topology = topology;
+	handles.meshTopologyType = topology;
 
 	switch (topology)
 	{
 	case TRIANGLES:
-		handles.topology = 1;
+		handles.meshTopologyType = TriLists;
 		break;
 	case TRISTRIPS:
-		handles.topology = 0;
+		handles.meshTopologyType = TriStrips;
 		break;
 	default:
 		mainAppLogger.AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("Invalid topology submitted for binning"));
@@ -5455,7 +5343,7 @@ int CreateMeshHandle(
 
 	memcpy(&handles.sphere, &sphere, sizeof(Vector4f));
 
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&handles, globalMeshLocation, sizeof(GPUMeshDetails), meshGPUDataIndex * sizeof(GPUMeshDetails), TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&handles, globalMeshLocation, sizeof(MeshDetails), meshGPUDataIndex * sizeof(MeshDetails), TransferType::CACHED);
 
 	return 0;
 }
@@ -5480,7 +5368,7 @@ void SetPositionOfGeometry(int geomIndex, const Vector3f& pos)
 
 	transform.axes.translate = Vector4f(pos.x, pos.y, pos.z, 1.0f);
 
-	rendInst.UpdateDriverMemory(&transform, globalGeometryRenderableLocation, sizeof(Matrix4f), (sizeof(GPUMeshRenderable) * geomRenderable) + 16, TransferType::CACHED);
+	rendInst.UpdateDriverMemory(&transform, globalGeometryRenderableLocation, sizeof(Matrix4f), (sizeof(MeshRenderable) * geomRenderable) + 16, TransferType::CACHED);
 }
 
 bool ExecuteCommands(const StringView& command, int wordCount)
@@ -5525,11 +5413,11 @@ int CreateGPUGeometryDetails(int geometryDetailsIndex, const AxisBox& minMaxBox)
 {
 	auto& rendInst = GlobalRenderer::gRenderInstance;
 
-	GPUGeometryDetails details{};
+	GeometryDetails details{};
 
 	details.minMaxBox = minMaxBox;
 
-	rendInst.UpdateDriverMemory(&details, globalGeometryDescriptionsLocation, sizeof(GPUGeometryDetails), sizeof(GPUGeometryDetails) * geometryDetailsIndex, TransferType::CACHED);
+	rendInst.UpdateDriverMemory(&details, globalGeometryDescriptionsLocation, sizeof(GeometryDetails), sizeof(GeometryDetails) * geometryDetailsIndex, TransferType::CACHED);
 
 	return 0;
 }
@@ -5538,14 +5426,14 @@ int CreateGPUGeometryRenderable(int geomGPURenderableIndex, const Matrix4f& matr
 {
 	auto& rendInst = GlobalRenderer::gRenderInstance;
 
-	GPUGeometryRenderable renderable{};
+	GeometryRenderable renderable{};
 
 	renderable.geomDescIndex = geomDesc;
 	renderable.renderableStart = renderableStart;
 	renderable.renderableCount = renderableCount;
 	renderable.transform = matrix;
 
-	rendInst.UpdateDriverMemory(&renderable, globalGeometryRenderableLocation, sizeof(GPUGeometryRenderable), sizeof(GPUGeometryRenderable) * geomGPURenderableIndex, TransferType::CACHED);
+	rendInst.UpdateDriverMemory(&renderable, globalGeometryRenderableLocation, sizeof(GeometryRenderable), sizeof(GeometryRenderable) * geomGPURenderableIndex, TransferType::CACHED);
 
 	return 0;
 }
@@ -5612,26 +5500,26 @@ int CreateBlendRange(int gpuBlendRangeID, int* blendIDs, int blendCount)
 	return 0;
 }
 
-int CreateBlendDetails(int gpuBlendDescID, BlendMaterialType type, float constantAlpha)
+int CreateBlendDetails(int gpuBlendDescID, int type, float constantAlpha)
 {
-	GPUBlendDetails details;
+	BlendDetails details;
 
 	details.type = type;
-	details.alphaBlend = constantAlpha;
+	details.alphaMapHandleBlendFactor = std::bit_cast<uint32_t, float>(constantAlpha);
 
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&details, globalBlendDetailsLocation, sizeof(GPUBlendDetails),  sizeof(GPUBlendDetails) * gpuBlendDescID, TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&details, globalBlendDetailsLocation, sizeof(BlendDetails),  sizeof(BlendDetails) * gpuBlendDescID, TransferType::CACHED);
 
 	return 0;
 }
 
-int CreateBlendDetails(int gpuBlendDescID, BlendMaterialType type, int mapID)
+int CreateBlendDetails(int gpuBlendDescID, int type, int mapID)
 {
-	GPUBlendDetails details;
+	BlendDetails details;
 
 	details.type = type;
-	details.alphaMapHandle = mapID;
+	details.alphaMapHandleBlendFactor = mapID;
 
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&details, globalBlendDetailsLocation, sizeof(GPUBlendDetails), sizeof(GPUBlendDetails) * gpuBlendDescID, TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&details, globalBlendDetailsLocation, sizeof(BlendDetails), sizeof(BlendDetails) * gpuBlendDescID, TransferType::CACHED);
 
 	return 0;
 }
@@ -5796,9 +5684,9 @@ void ProcessKeys(GenericKeyAction keyActions[KC_COUNT])
 	}
 }
 
-void UpdateLight(GPULightSource& lightDesc, int lightIndex)
+void UpdateLight(LightSource& lightDesc, int lightIndex)
 {
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&lightDesc, globalLightBuffer, sizeof(GPULightSource), sizeof(GPULightSource) * lightIndex, TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&lightDesc, globalLightBuffer, sizeof(LightSource), sizeof(LightSource) * lightIndex, TransferType::CACHED);
 }
 
 TextureIndex ReadCubeImage(StringView* name, int textureCount, TextureIOType ioType)
@@ -6251,7 +6139,7 @@ int Read2DImageFromFile(StringView name, TextureIOType ioType)
 	return textureStart;
 }
 
-int AddLight(GPULightSource lightDesc, LightType type)
+int AddLight(LightSource lightDesc, int type)
 {
 	if (globalLightCount == globalLightMax)
 	{
@@ -6265,7 +6153,7 @@ int AddLight(GPULightSource lightDesc, LightType type)
 	int shadowXScale = mainShadowMapManager.atlasWidth / mainShadowMapManager.avgShadowWidth;
 	int shadowYScale = mainShadowMapManager.atlasHeight / mainShadowMapManager.avgShadowHeight;
 
-	if (type == LightType::DIRECTIONAL)
+	if (type == LIGHT_TYPE_DIRECTIONAL)
 	{
 		Vector3f pos;
 
@@ -6304,7 +6192,7 @@ int AddLight(GPULightSource lightDesc, LightType type)
 		GlobalRenderer::gRenderInstance.UpdateDriverMemory(&viewProj, mainShadowMapManager.shadowMapViewProjAlloc, sizeof(viewProj), sizeof(viewProj) * lightZone, TransferType::CACHED);
 	}
 
-	else if (type == LightType::SPOT)
+	else if (type == LIGHT_TYPE_SPOT)
 	{
 		lightDesc.ancillary.z = cosf(lightDesc.ancillary.x);
 		lightDesc.ancillary.w = cosf(lightDesc.ancillary.y);
@@ -6351,7 +6239,7 @@ int AddLight(GPULightSource lightDesc, LightType type)
 
 		GlobalRenderer::gRenderInstance.UpdateDriverMemory(&viewProj, mainShadowMapManager.shadowMapViewProjAlloc, sizeof(viewProj), sizeof(viewProj) * lightZone, TransferType::CACHED);
 	}
-	else if (type == LightType::POINT)
+	else if (type == LIGHT_TYPE_POINT)
 	{
 		Vector3f pos;
 
@@ -6416,9 +6304,9 @@ int AddLight(GPULightSource lightDesc, LightType type)
 
 	lightDesc.direction.w = std::bit_cast<float, uint32_t>(lightZone);
 
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&lightDesc, globalLightBuffer, sizeof(GPULightSource), sizeof(GPULightSource) * lightLocation, TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&lightDesc, globalLightBuffer, sizeof(LightSource), sizeof(LightSource) * lightLocation, TransferType::CACHED);
 
-	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&type, globalLightTypesBuffer, sizeof(LightType), sizeof(LightType) * lightLocation, TransferType::CACHED);
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&type, globalLightTypesBuffer, sizeof(uint32_t), sizeof(uint32_t) * lightLocation, TransferType::CACHED);
 
 	return lightLocation;
 }
@@ -6807,7 +6695,7 @@ void CreateGPUGenericObjects()
 		-1, -1
 	);
 
-	CreateBlendDetails(blendDetailsIndex, BlendMaterialType::ConstantAlpha, 1.0f);
+	CreateBlendDetails(blendDetailsIndex, ConstantAlpha, 1.0f);
 
 	CreateBlendRange(blendRangesIndex, &blendDetailsIndex, 1);
 
@@ -6836,7 +6724,7 @@ int CreateUITools(int maxUIContainers)
 	globalUITextIndirectDispatchCommands = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, GetDriverIndirectDispatchCommandSize(), 1, GetDriverIndirectDispatchCommandAlign(), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
 	globalUIFontWidthsBuffer = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, globalUIFontWidthsBufferSize, 1, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
 
-	globalUIFontData = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, sizeof(uint32_t) * 12, 16, alignof(Font), AllocationType::STATIC, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::UNIFORM_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
+	globalUIFontData = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, sizeof(uint32_t) * 12, 16, alignof(CPUFontDataStruct), AllocationType::STATIC, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::UNIFORM_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
 	globalUITextDataPool = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, globalUITextDataPoolSize, 1, alignof(uint32_t), AllocationType::STATIC, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
 	globalUITextToUIIDs = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, sizeof(uint32_t), maxUIContainers, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::R32_UINT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
 	globalUITextVertexData = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, sizeof(UITextVertex), 256, alignof(UITextVertex), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
@@ -7373,13 +7261,13 @@ int CreateFontTexture(StringView* fontName, StringView* fontDataName, uint32_t f
 		return openFileRet;
 	}
 
-	char dataRead[sizeof(Font)];
+	CPUFontDataStruct cpuFontDataStruct{};
 
-	OSReadFile(&fileHandle, fileHandle.fileLength, dataRead);
+	OSReadFile(&fileHandle, fileHandle.fileLength, (char*)&cpuFontDataStruct);
 
 	OSCloseFile(&fileHandle);
 
-	CreateFontWidths(&mainFontData[globalUIFontAllocIndex], dataRead, fontHeight, globalHeightModifier, globalWidthModifier);
+	CreateFontWidths(&mainFontData[globalUIFontAllocIndex], (char*)&cpuFontDataStruct, fontHeight, globalHeightModifier, globalWidthModifier);
 
 	DeviceHandleArrayUpdateTextureView arrayUpdateStruct{};
 
@@ -7400,7 +7288,7 @@ int CreateFontTexture(StringView* fontName, StringView* fontDataName, uint32_t f
 	return texture;
 }
 
-void CreateFontWidths(Font* font, char* fontData, uint32_t fontHeight, uint32_t globalHeightModifier, uint32_t globalWidthModifier)
+void CreateFontWidths(CPUFontDataStruct* font, char* fontData, uint32_t fontHeight, uint32_t globalHeightModifier, uint32_t globalWidthModifier)
 {
 	char* iter = fontData;
 	std::copy(iter, iter + 16, reinterpret_cast<char*>(font));

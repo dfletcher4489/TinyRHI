@@ -1,0 +1,13 @@
+#ifdef __cplusplus
+
+typedef Vector4f vec4;
+typedef Vector3f vec3;
+typedef Vector2f vec2;
+typedef Vector4ui uvec4;
+typedef Vector3ui uvec3;
+typedef Vector2ui uvec2;
+typedef Matrix4f mat4;
+typedef Matrix3f mat3;
+typedef uint32_t uint;
+
+#endif

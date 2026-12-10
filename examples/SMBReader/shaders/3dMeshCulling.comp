@@ -60,9 +60,9 @@ layout(set = 0, binding = 7) readonly buffer GeomInstBuffer
     GeometryRenderable geomRenderables[];
 } geomRends;
 
-bool CheckAllPlanesAgainstAABB(AABB inputAABB, mat4 worldMatrix)
+bool CheckAllPlanesAgainstAABB(AxisBox inputAABB, mat4 worldMatrix)
 {
-    AABB outAABBTransform = TransformAABBArvo(worldMatrix, inputAABB);
+    AxisBox outAABBTransform = TransformAABBArvo(worldMatrix, inputAABB);
 
     vec4 transAABBMin =  outAABBTransform.min;
     vec4 transAABBMax =  outAABBTransform.max;

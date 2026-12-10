@@ -1,4 +1,8 @@
 
+#ifdef __cplusplus
+#include "../shaders/include/TypeConversion.iglsl"
+#endif 
+
 #define ROUNDED_CORNERS 1
 #define BORDERED_CONTAINER 2
 #define INVISIBLE_CONTAINER 8
@@ -86,6 +90,44 @@
 #define GET_TEXT_INFO_JUSTIFIED_PAD(packed) \
     (float(((packed) >> TEXT_INFO_JUSTIFIED_PAD_OFFSET) & TEXT_INFO_JUSTIFIED_PAD_MASK) / float(TEXT_INFO_JUSTIFIED_PAD_MASK))
 
+#define MAKE_PARENT_INDEX(x) (((x) & MAX_PARENT_INDEX) << PARENT_OFFSET)
+#define MAKE_CHILD_INDEX(x) (((x) & MAX_CHILD_INDEX) << CHILD_INDEX_OFFSET)
+#define MAKE_CHILD_COUNT(x) (((x) & MAX_CHILD_COUNT) << CHILD_COUNT_OFFSET)
+#define MAKE_DEPTH(depth) (((depth) & DEPTH_MAX) << DEPTH_BIT_OFFSET)
+#define MAKE_TYPE(type) (((type) & TYPE_MAX) << TYPE_BIT_OFFSET)
+#define MAKE_TYPE_SPECIFIC_DATA(data) (((data) & TYPE_SPECIFIC_MAX) << TYPE_SPECIFIC_DATA_OFFSET)
+#define MAKE_ORIENTATION(orient) (((orient) & CONTAINER_ORIENTATION_MAX) << CONTAINER_ORIENTATION_DATA_OFFSET)
+#define PACK_PARENT_CHILD_INFO(parentIndex, childIndex, childCount) MAKE_CHILD_COUNT(childCount) | MAKE_CHILD_INDEX(childIndex) | MAKE_PARENT_INDEX(parentIndex)
+#define MAKE_TEXT_BUFFER_LOCATION(x) (((x) & MAX_TEXT_BUFFER_LOCATION) << TEXT_BUFFER_LOCATION_OFFSET)
+#define MAKE_TEXT_SIZE(x) (((x) & MAX_TEXT_SIZE) << TEXT_SIZE_OFFSET)
+#define MAKE_HAS_TEXT(x) ((x) << HAS_TEXT_OFFSET)
+#define PACK_TEXT_DATA(offset, count) (unsigned int)(MAKE_HAS_TEXT(1) | MAKE_TEXT_SIZE(count) | MAKE_TEXT_BUFFER_LOCATION(offset))
+#define MAKE_COLOR_COMPONENT(c) ((float)(c)/256.0)
+#define MAKE_COLOR(r, g, b, a) { MAKE_COLOR_COMPONENT(r), MAKE_COLOR_COMPONENT(g), MAKE_COLOR_COMPONENT(b), (float)(a)}
+#define PACK_COLOR_10_11_10_1(r, g, b, a) ((((uint)(MAKE_COLOR_COMPONENT(r) * (float)(1<<10))) << 22) | \
+										   (((uint)(MAKE_COLOR_COMPONENT(g) * (float)(1<<11))) << 11) | \
+										   (((uint)(MAKE_COLOR_COMPONENT(b) * (float)(1<<10))) << 1) | \
+										   (((uint)a) & 1))
+
+#define PACK_TEXT_INFO_JUSTIFIED_PAD(pad) \
+    ((((uint)((pad) * (float)TEXT_INFO_JUSTIFIED_PAD_MASK)) & \
+        TEXT_INFO_JUSTIFIED_PAD_MASK) << TEXT_INFO_JUSTIFIED_PAD_OFFSET)
+
+#define PACK_TEXT_INFO(just, fontIndex, fontSize, bottomPad, justifiedPad) \
+	PACK_TEXT_INFO_JUSTIFICATION(just) | \
+	PACK_TEXT_INFO_FONT_INDEX(fontIndex) | \
+	PACK_TEXT_INFO_FONT_SIZE(fontSize) | \
+	PACK_TEXT_INFO_BOTTOM_PAD(bottomPad) | \
+	PACK_TEXT_INFO_JUSTIFIED_PAD(justifiedPad)
+
+#define PACK_TEXT_INFO_BOTTOM_PAD(pad) \
+    ((((uint)((pad) * (float)TEXT_INFO_BOTTOM_PAD_MASK)) & \
+        TEXT_INFO_BOTTOM_PAD_MASK) << TEXT_INFO_BOTTOM_PAD_OFFSET)
+
+#define PACK_TEXT_INFO_FONT_SIZE(size) (((size) & TEXT_INFO_FONT_SIZE_MASK) << TEXT_INFO_FONT_SIZE_OFFSET)
+#define PACK_TEXT_INFO_FONT_INDEX(index) (((index) & TEXT_INFO_FONT_INDEX_MASK) << TEXT_INFO_FONT_INDEX_OFFSET)
+#define PACK_TEXT_INFO_JUSTIFICATION(just) (((just)&TEXT_INFO_JUSTIFICATION_MASK)<<TEXT_INFO_JUSTIFICATION_OFFSET)
+
 struct UIContainer
 {
 	uvec4 bitfields;  // // x - bitfields y - childIndex/children count/parentCount, z - textData, w - textRenderingInfo  
@@ -101,12 +143,6 @@ struct UIRetainedContainer
     vec2 absoluteSize;
     vec2 anchorPoint;
     uvec4 retainedDrawData;
-};
-
-struct WindowSize
-{
-    float width;
-    float height;
 };
 
 struct UITextVertex
@@ -137,6 +173,8 @@ struct VkDrawIndirectCommand
     uint firstInstance;
 };
 
+#ifndef __cplusplus
+
 vec4 makeColorFrom10_11_10_1(uint packedColor)
 {
     return vec4(float((packedColor&4290772992U)>>22u), float((packedColor&4192256)>>11u), float((packedColor&2046u)>>1u), float(packedColor&1u)) * vec4(0.000977, 0.000488, 0.000977, 1.0);
@@ -154,3 +192,5 @@ float rectBorder(vec2 pos, vec2 rectSize, float margin)
     
     return (d.x<=0.0 && d.y<=0.0) ? 1.0 : 0.0; //within margin
 }
+
+#endif

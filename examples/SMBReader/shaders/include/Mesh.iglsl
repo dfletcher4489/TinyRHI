@@ -1,17 +1,20 @@
 
+#ifdef __cplusplus
+#include "../shaders/include/TypeConversion.iglsl"
+#endif 
 
 #define DEBUG_DRAW_TYPE_BOX 1
 #define DEBUG_DRAW_TYPE_SPHERE 2
 
-#define POSITION4 1u
-#define TEXTURES1 2u
-#define TEXTURES2 4u
-#define TEXTURES3 8u
-#define NORMAL 16u
-#define BONES2 32u
-#define COLOR 64u
-#define TANGENT 128u
-#define POSITION3 256u
+#define COMPONENT_POSITION4 1u
+#define COMPONENT_TEXTURES1 2u
+#define COMPONENT_TEXTURES2 4u
+#define COMPONENT_TEXTURES3 8u
+#define COMPONENT_NORMAL 16u
+#define COMPONENT_BONES2 32u
+#define COMPONENT_COLOR 64u
+#define COMPONENT_TANGENT 128u
+#define COMPONENT_POSITION3 256u
 #define COMPRESSED 0x80000000u
 
 #define dx 3.051851e-05
@@ -32,7 +35,7 @@
 
 struct DebugDrawStruct
 {
-	vec4 center;
+	vec4 center; // fourth component is radius for sphere type
 	vec4 scale;
     vec4 color;
     vec4 halfExtents;
@@ -57,7 +60,7 @@ struct IndexedIndirectCommand
 
 struct GeometryDetails
 {
-	AABB minMaxBox;
+	AxisBox minMaxBox;
 };
 
 struct GeometryRenderable
@@ -114,9 +117,13 @@ struct BlendDetails
     uint alphaMapHandleBlendFactor; //union based on type;
 };
 
+#ifndef __cplusplus
+
 mat3 AdjointMatrix(mat4 worldTransform)
 {
     mat3 scoped = mat3(worldTransform);
     return transpose(determinant(scoped) * inverse(scoped));
 }
+
+#endif
 

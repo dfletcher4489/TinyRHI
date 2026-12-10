@@ -77,36 +77,36 @@ void main()
 
     if ((comp&COMPRESSED)==COMPRESSED)
     {
-        if ((comp&BONES2)==BONES2)
+        if ((comp&COMPONENT_BONES2)==COMPONENT_BONES2)
         {
             offset += 4;
         }
 
-        if ((comp & TEXTURES1) == TEXTURES1)
+        if ((comp & COMPONENT_TEXTURES1) == COMPONENT_TEXTURES1)
         {
             texCoords[0] = converttexcoords16(offset);
             offset += 4;
         }
 
-        if ((comp & TEXTURES2) == TEXTURES2)
+        if ((comp & COMPONENT_TEXTURES2) == COMPONENT_TEXTURES2)
         {
             texCoords[1] = converttexcoords16(offset);
             offset += 4;
         }
 
-        if ((comp & TEXTURES3) == TEXTURES3)
+        if ((comp & COMPONENT_TEXTURES3) == COMPONENT_TEXTURES3)
         {
             texCoords[2] = converttexcoords16(offset);
             offset += 4;
         }
 
-        if ((comp&NORMAL)==NORMAL)
+        if ((comp&COMPONENT_NORMAL)==COMPONENT_NORMAL)
         {
             normal = normalMatrix * convertnormal(offset);
             offset += 4;
         }
 
-        if ((comp&TANGENT)==TANGENT)
+        if ((comp&COMPONENT_TANGENT)==COMPONENT_TANGENT)
         {
             vec4 tangentLocal = DecompressTangent(offset);
             vec3 tangentCopy = normalMatrix * tangentLocal.xyz;
@@ -114,13 +114,13 @@ void main()
             offset += 4;
         }
 
-        if ((comp&COLOR)==COLOR)
+        if ((comp&COMPONENT_COLOR)==COMPONENT_COLOR)
         {
             outColor = DecompressColor(offset);
             offset += 4;
         }
 
-        if (((comp & POSITION4) == POSITION4) || ((comp & POSITION3) == POSITION3))
+        if (((comp & COMPONENT_POSITION4) == COMPONENT_POSITION4) || ((comp & COMPONENT_POSITION3) == COMPONENT_POSITION3))
         {
             mat4 VP = gs.proj * gs.view;
             vec4 intPos = vec4(pack6decomp(offset, lGeomDetails.minMaxBox), 1.0f);
@@ -130,36 +130,36 @@ void main()
     } 
     else 
     {
-        if ((comp&BONES2) == BONES2)
+        if ((comp&COMPONENT_BONES2) == COMPONENT_BONES2)
         {
             offset += 16;
         }
 
-        if ((comp & TEXTURES1) == TEXTURES1)
+        if ((comp & COMPONENT_TEXTURES1) == COMPONENT_TEXTURES1)
         {
             texCoords[0] = vec2(ReconstructVEC3(offset).xy);
             offset += 8;
         }
 
-        if ((comp & TEXTURES2) == TEXTURES2)
+        if ((comp & COMPONENT_TEXTURES2) == COMPONENT_TEXTURES2)
         {
             texCoords[1] = vec2(ReconstructVEC3(offset).xy);
             offset += 8;
         }
 
-        if ((comp & TEXTURES3) == TEXTURES3)
+        if ((comp & COMPONENT_TEXTURES3) == COMPONENT_TEXTURES3)
         {
             texCoords[2] = vec2(ReconstructVEC3(offset).xy);
             offset += 8;
         }
 
-        if ((comp&NORMAL) == NORMAL)
+        if ((comp&COMPONENT_NORMAL) == COMPONENT_NORMAL)
         {
             normal = normalMatrix * ReconstructVEC3(offset);
             offset += 12;
         }
 
-        if ((comp&TANGENT) == TANGENT)
+        if ((comp&COMPONENT_TANGENT) == COMPONENT_TANGENT)
         {
             vec4 tangentLocal = ReconstructVEC4(offset);
             vec3 tangentCopy = normalMatrix * tangentLocal.xyz;    
@@ -167,20 +167,20 @@ void main()
             offset += 16;
         }
 
-        if ((comp&COLOR)==COLOR)
+        if ((comp&COMPONENT_COLOR)==COMPONENT_COLOR)
         {
             outColor = ReconstructVEC4(offset);
             offset += 16;
         }
 
-        if ((comp & POSITION4) == POSITION4)
+        if ((comp & COMPONENT_POSITION4) == COMPONENT_POSITION4)
         {
             mat4 MVP = gs.proj * gs.view;
             vec4 intPos = ReconstructVEC4(offset);
             gl_Position = MVP * worldMatrix * intPos;
             worldPosition = worldMatrix * intPos;
         }
-        else if ((comp & POSITION3) == POSITION3)
+        else if ((comp &COMPONENT_POSITION3) == COMPONENT_POSITION3)
         {
             mat4 MVP = gs.proj * gs.view;
             vec4 intPos = vec4(ReconstructVEC3(offset), 1.0);

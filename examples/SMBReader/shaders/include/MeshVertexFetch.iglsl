@@ -81,7 +81,7 @@ vec3 convertnormal(uint offset)
     return ret;
 }
 
-vec3 pack6decomp(uint offset, AABB modelBox)
+vec3 pack6decomp(uint offset, AxisBox modelBox)
 {
 
     int piX = unpack_i16(offset);

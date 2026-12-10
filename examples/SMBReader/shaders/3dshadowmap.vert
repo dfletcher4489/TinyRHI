@@ -101,42 +101,42 @@ void main()
 
     if ((comp&COMPRESSED)==COMPRESSED)
     {
-        if ((comp&BONES2)==BONES2)
+        if ((comp&COMPONENT_BONES2)==COMPONENT_BONES2)
         {
             offset += 4;
         }
 
-        if ((comp & TEXTURES1) == TEXTURES1)
+        if ((comp & COMPONENT_TEXTURES1) == COMPONENT_TEXTURES1)
         {
             offset += 4;
         }
 
-        if ((comp & TEXTURES2) == TEXTURES2)
+        if ((comp & COMPONENT_TEXTURES2) == COMPONENT_TEXTURES2)
         {
             offset += 4;
         }
 
-        if ((comp & TEXTURES3) == TEXTURES3)
+        if ((comp & COMPONENT_TEXTURES3) == COMPONENT_TEXTURES3)
         {
             offset += 4;
         }
 
-        if ((comp&NORMAL)==NORMAL)
+        if ((comp&COMPONENT_NORMAL)==COMPONENT_NORMAL)
         {
             offset += 4;
         }
 
-        if ((comp&TANGENT)==TANGENT)
+        if ((comp&COMPONENT_TANGENT)==COMPONENT_TANGENT)
         {
             offset += 4;
         }
 
-        if ((comp&COLOR)==COLOR)
+        if ((comp&COMPONENT_COLOR)==COMPONENT_COLOR)
         {
             offset += 4;
         }
 
-        if (((comp & POSITION4) == POSITION4) || ((comp & POSITION3) == POSITION3))
+        if (((comp & COMPONENT_POSITION4) == COMPONENT_POSITION4) || ((comp & COMPONENT_POSITION3) == COMPONENT_POSITION3))
         {
             mat4 MVP = sViewProj.shadowMapViewProj * meshWorld;
         
@@ -156,42 +156,42 @@ void main()
     } 
     else 
     {
-        if ((comp&BONES2) == BONES2)
+        if ((comp&COMPONENT_BONES2) == COMPONENT_BONES2)
         {
             offset += 16;
         }
 
-        if ((comp & TEXTURES1) == TEXTURES1)
+        if ((comp & COMPONENT_TEXTURES1) == COMPONENT_TEXTURES1)
         {
             offset += 8;
         }
 
-        if ((comp & TEXTURES2) == TEXTURES2)
+        if ((comp & COMPONENT_TEXTURES2) == COMPONENT_TEXTURES2)
         {
             offset += 8;
         }
 
-        if ((comp & TEXTURES3) == TEXTURES3)
+        if ((comp & COMPONENT_TEXTURES3) == COMPONENT_TEXTURES3)
         {
             offset += 8;
         }
 
-        if ((comp&NORMAL) == NORMAL)
+        if ((comp&COMPONENT_NORMAL) == COMPONENT_NORMAL)
         {
             offset += 12;
         }
 
-        if ((comp&TANGENT) == TANGENT)
+        if ((comp&COMPONENT_TANGENT) == COMPONENT_TANGENT)
         {
             offset += 16;
         }
 
-        if ((comp&COLOR)==COLOR)
+        if ((comp&COMPONENT_COLOR)==COMPONENT_COLOR)
         {
             offset += 16;
         }
 
-        if ((comp & POSITION4) == POSITION4)
+        if ((comp & COMPONENT_POSITION4) == COMPONENT_POSITION4)
         {
             mat4 MVP = sViewProj.shadowMapViewProj * meshWorld;
 
@@ -208,7 +208,7 @@ void main()
 
             gl_Position = vec4(s * outPos.xy + (s + viewBase) * outPos.w, scale.z * outPos.z, outPos.w);
         }
-        else if ((comp & POSITION3) == POSITION3)
+        else if ((comp & COMPONENT_POSITION3) == COMPONENT_POSITION3)
         {
             mat4 MVP = sViewProj.shadowMapViewProj * meshWorld;
 

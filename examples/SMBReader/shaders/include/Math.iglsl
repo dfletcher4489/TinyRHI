@@ -4,7 +4,7 @@
 #define PIHALF 1.5707963267948966192313216916398
 #define PIDIV4 0.78539816339744830961566084581988
 
-struct AABB
+struct AxisBox
 {
     vec4 min;
     vec4 max;
@@ -84,7 +84,7 @@ bool CheckAABB(vec4 AABBMin, vec4 AABBMax, vec4 planeEquation)
     return true;
 }
 
-AABB TransformAABBArvo(mat4 worldMatrix, AABB inputTransform)
+AxisBox TransformAABBArvo(mat4 worldMatrix, AxisBox inputTransform)
 {
     vec3 inMin = inputTransform.min.xyz;
     vec3 inMax = inputTransform.max.xyz;
@@ -101,7 +101,7 @@ AABB TransformAABBArvo(mat4 worldMatrix, AABB inputTransform)
         outMax += max(a, b);
     }
 
-    AABB outputAABB;
+    AxisBox outputAABB;
 
     outputAABB.min = vec4(outMin, 1.0);
     outputAABB.max = vec4(outMax, 1.0);
@@ -192,7 +192,7 @@ bool ConeIntersectSphere(vec3 start, vec3 rayDir, vec3 sphere, float r, float ra
     return !(angleCull || frontCull || backCull);
 }
 
-bool AABBIntersect(AABB box1, AABB box2)
+bool AABBIntersect(AxisBox box1, AxisBox box2)
 {
     return (box1.min.x <= box2.max.x) && (box1.min.y <= box2.max.y) && (box1.min.z <= box2.max.z)
             && (box1.max.x >= box2.min.x) && (box1.max.y >= box2.min.y) && (box1.max.z >= box2.min.z);

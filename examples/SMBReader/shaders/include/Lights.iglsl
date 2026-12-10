@@ -1,4 +1,8 @@
 
+#ifdef __cplusplus
+#include "../shaders/include/TypeConversion.iglsl"
+#endif 
+
 #define LIGHT_TYPE_DIRECTIONAL 0
 #define LIGHT_TYPE_POINT 1
 #define LIGHT_TYPE_SPOT 2
@@ -37,8 +41,8 @@ struct LightSource
 {
 	vec4 color; //w is intensity;
 	vec4 pos; //w is radius for point right
-	vec4 direction; //w is unused;
-	vec4 ancillary; //for spot, x, y are cosine theta cutoffs
+	vec4 direction; //w is shadowmap
+	vec4 ancillary; //for spot, x, y are cosine theta cutoffs, for point x is fov for perspective
 };
 
 struct ShadowMapViewProj
@@ -54,6 +58,7 @@ struct ShadowMapView
 	float yScale;
 };
 
+#ifndef __cplusplus
 bool SphereVsFaceFrustum(vec3 distVector, float objRadius, vec3 forward, vec3 up, vec3 right, float angle)
 {
     float df = dot(distVector, forward);
@@ -64,3 +69,4 @@ bool SphereVsFaceFrustum(vec3 distVector, float objRadius, vec3 forward, vec3 up
 
     return (angle * df + du >= -k) && (angle * df - du >= -k) && (angle * df + dr >= -k) && (angle * df - dr >= -k);
 }
+#endif

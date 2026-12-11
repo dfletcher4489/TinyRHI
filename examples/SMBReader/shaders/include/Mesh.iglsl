@@ -1,6 +1,6 @@
 
 #ifdef __cplusplus
-#include "../shaders/include/TypeConversion.iglsl"
+#include "TypeConversion.iglsl"
 #endif 
 
 #define DEBUG_DRAW_TYPE_BOX 1
@@ -15,16 +15,16 @@
 #define COMPONENT_COLOR 64u
 #define COMPONENT_TANGENT 128u
 #define COMPONENT_POSITION3 256u
-#define COMPRESSED 0x80000000u
+#define COMPONENT_COMPRESSED 512u
 
 #define dx 3.051851e-05
 #define ax 0.0009770395
 #define bx 0.0019550342
 
-#define TANGENTNORMALMAPPED 2u
-#define ALBEDOMAPPED 4u
-#define WORLDNORMALMAPPED 8u
-#define VERTEXNORMAL 16u
+#define TANGENTNORMALMAPPED 1u
+#define ALBEDOMAPPED 2u
+#define WORLDNORMALMAPPED 4u
+#define VERTEXNORMAL 8u
 
 #define ConstantAlpha 1u
 #define BlendMap 2u
@@ -33,30 +33,59 @@
 #define TriStrips 0u
 #define TriLists 1u
 
-struct DebugDrawStruct
-{
-	vec4 center; // fourth component is radius for sphere type
-	vec4 scale;
-    vec4 color;
-    vec4 halfExtents;
-};
+#define MESH_RENDERABLE_MATERIAL_START_OFFSET 0
+#define MESH_RENDERABLE_MATERIAL_START_BITS 10
+#define MESH_RENDERABLE_MATERIAL_START_MAX ((1u << MESH_RENDERABLE_MATERIAL_START_BITS)-1)
 
-struct VertexIndirectCommand
-{
-	uint vertexCount;
-    uint instanceCount;
-    uint firstVertex;
-    uint firstInstance;
-};
+#define MESH_RENDERABLE_MATERIAL_COUNT_OFFSET MESH_RENDERABLE_MATERIAL_START_BITS
+#define MESH_RENDERABLE_MATERIAL_COUNT_BITS 4
+#define MESH_RENDERABLE_MATERIAL_COUNT_MAX ((1u << MESH_RENDERABLE_MATERIAL_COUNT_BITS)-1)
 
-struct IndexedIndirectCommand
-{
-	uint indexCount;
-	uint instanceCount;
-	uint firstIndex;
-	int vertexOffset;
-	uint firstInstance;
-};
+#define MESH_RENDERABLE_BLEND_LAYERS_START_OFFSET (MESH_RENDERABLE_MATERIAL_START_BITS + MESH_RENDERABLE_MATERIAL_COUNT_BITS)
+#define MESH_RENDERABLE_BLEND_LAYERS_START_BITS 4
+#define MESH_RENDERABLE_BLEND_LAYERS_START_MAX ((1u << MESH_RENDERABLE_BLEND_LAYERS_START_BITS)-1)
+
+#define PACK_MESH_RENDERABLE_MATERIAL_START(packed, val) ((packed) |= (((val) & MESH_RENDERABLE_MATERIAL_START_MAX) << MESH_RENDERABLE_MATERIAL_START_OFFSET))
+#define PACK_MESH_RENDERABLE_MATERIAL_COUNT(packed, val) ((packed) |= (((val) & MESH_RENDERABLE_MATERIAL_COUNT_MAX) << MESH_RENDERABLE_MATERIAL_COUNT_OFFSET))
+#define PACK_MESH_RENDERABLE_BLEND_LAYERS_START(packed, val) ((packed) |= (((val) & MESH_RENDERABLE_BLEND_LAYERS_START_MAX) << MESH_RENDERABLE_BLEND_LAYERS_START_OFFSET))
+
+#define GET_MESH_RENDERABLE_MATERIAL_START(packed) (((packed) >> MESH_RENDERABLE_MATERIAL_START_OFFSET) & MESH_RENDERABLE_MATERIAL_START_MAX)
+#define GET_MESH_RENDERABLE_MATERIAL_COUNT(packed) (((packed) >> MESH_RENDERABLE_MATERIAL_COUNT_OFFSET) & MESH_RENDERABLE_MATERIAL_COUNT_MAX)
+#define GET_MESH_RENDERABLE_BLEND_LAYERS_START(packed) (((packed) >> MESH_RENDERABLE_BLEND_LAYERS_START_OFFSET) & MESH_RENDERABLE_BLEND_LAYERS_START_MAX)
+
+#define BLEND_DETAILS_TYPE_OFFSET 0
+#define BLEND_DETAILS_TYPE_BITS 2
+#define BLEND_DETAILS_TYPE_MAX ((1u << BLEND_DETAILS_TYPE_BITS)-1)
+
+#define BLEND_DETAILS_HANDLE_OR_FACTOR_OFFSET BLEND_DETAILS_TYPE_BITS
+#define BLEND_DETAILS_HANDLE_OR_FACTOR_BITS 16
+#define BLEND_DETAILS_HANDLE_OR_FACTOR_MAX ((1u << BLEND_DETAILS_HANDLE_OR_FACTOR_BITS)-1)
+
+#define PACK_BLEND_DETAILS_TYPE(packed, type) ((packed) |= (((type) & BLEND_DETAILS_TYPE_MAX) << BLEND_DETAILS_TYPE_OFFSET))
+#define PACK_BLEND_DETAILS_HANDLE_OR_FACTOR(packed, handOrFact) ((packed) |= (((handOrFact) & BLEND_DETAILS_HANDLE_OR_FACTOR_MAX) << BLEND_DETAILS_HANDLE_OR_FACTOR_OFFSET))
+
+#define GET_BLEND_DETAILS_TYPE(packed) (((packed) >> BLEND_DETAILS_TYPE_OFFSET) & BLEND_DETAILS_TYPE_MAX)
+#define GET_BLEND_DETAILS_HANDLE_OR_FACTOR(packed) (((packed) >> BLEND_DETAILS_HANDLE_OR_FACTOR_OFFSET) & BLEND_DETAILS_HANDLE_OR_FACTOR_MAX)
+
+#define MESH_DETAILS_MESH_TOPOLOGY_OFFSET 0
+#define MESH_DETAILS_MESH_TOPOLOGY_BITS 2
+#define MESH_DETAILS_MESH_TOPOLOGY_MAX ((1u << MESH_DETAILS_MESH_TOPOLOGY_BITS)-1)
+
+#define MESH_DETAILS_VERTEX_STRIDE_OFFSET MESH_DETAILS_MESH_TOPOLOGY_BITS
+#define MESH_DETAILS_VERTEX_STRIDE_BITS 9
+#define MESH_DETAILS_VERTEX_STRIDE_MAX ((1u << MESH_DETAILS_VERTEX_STRIDE_BITS)-1)
+
+#define MESH_DETAILS_VERTEX_COMPONENTS_OFFSET (MESH_DETAILS_MESH_TOPOLOGY_BITS + MESH_DETAILS_VERTEX_STRIDE_BITS)
+#define MESH_DETAILS_VERTEX_COMPONENTS_BITS 10
+#define MESH_DETAILS_VERTEX_COMPONENTS_MAX ((1u << MESH_DETAILS_VERTEX_COMPONENTS_BITS)-1)
+
+#define PACK_MESH_DETAILS_MESH_TOPOLOGY(packed, val) ((packed) |= (((val) & MESH_DETAILS_MESH_TOPOLOGY_MAX) << MESH_DETAILS_MESH_TOPOLOGY_OFFSET))
+#define PACK_MESH_DETAILS_VERTEX_STRIDE(packed, val) ((packed) |= (((val) & MESH_DETAILS_VERTEX_STRIDE_MAX) << MESH_DETAILS_VERTEX_STRIDE_OFFSET))
+#define PACK_MESH_DETAILS_VERTEX_COMPONENTS(packed, val) ((packed) |= (((val) & MESH_DETAILS_VERTEX_COMPONENTS_MAX) << MESH_DETAILS_VERTEX_COMPONENTS_OFFSET))
+
+#define GET_MESH_DETAILS_MESH_TOPOLOGY(packed) (((packed) >> MESH_DETAILS_MESH_TOPOLOGY_OFFSET) & MESH_DETAILS_MESH_TOPOLOGY_MAX)
+#define GET_MESH_DETAILS_VERTEX_STRIDE(packed) (((packed) >> MESH_DETAILS_VERTEX_STRIDE_OFFSET) & MESH_DETAILS_VERTEX_STRIDE_MAX)
+#define GET_MESH_DETAILS_VERTEX_COMPONENTS(packed) (((packed) >> MESH_DETAILS_VERTEX_COMPONENTS_OFFSET) & MESH_DETAILS_VERTEX_COMPONENTS_MAX)
 
 struct GeometryDetails
 {
@@ -72,49 +101,44 @@ struct GeometryRenderable
 	mat4 transform;
 };
 
+struct MeshDetails
+{
+	uint firstIndex;
+	uint indexCount;
+	uint vertexByteOffset;
+    uint vertexComponentsVertexStrideMeshTopologyType;
+    vec4 sphere;
+};
+
 struct MeshRenderable
 {
-	uint meshIndex; 
-	uint instanceCount;
+	uint meshIndex;
 	uint geomInstIndex;
-	uint materialStart;
-	uint blendLayersStart;
-	uint materialCount;
-	uint pad1;
-    uint pad2;
+	uint instanceCount;
+	uint meshMaterialStartBlendLayerStartMaterialCount;
 	mat4 transform;
 	mat4 adjointMatrix;
 };
 
-struct MeshDetails
-{
-    uint vertexComponents;
-    uint vertexStride;
-    uint indexCount;
-	uint firstIndex;
-    uint vertexByteOffset;
-    uint meshTopologyType;
-	uint pad2;
-	uint pad3;
-    vec4 sphere;
-};
-
 struct Material
 {
-	uint materialFlags;
-	float shininess;
-	uint unused2;
-	uint unused3;
+	uvec4 textureHandles; // x- albedo, y - normalMapCoordinates, w - materialFlags 
 	vec4 albedoColor;
-	uvec4 textureHandles; // y - normalMapCoordinates // x- albedo
     vec4 emissive;
-    vec4 specular;
+    vec4 specular; //w is shininess
 };
 
 struct BlendDetails
 {
-	uint type;
-    uint alphaMapHandleBlendFactor; //union based on type;
+    uint typeAlphaMapHandleBlendFactor; //union based on type;
+};
+
+struct DebugDrawStruct
+{
+	vec4 center; // fourth component is radius for sphere type
+	vec4 scale;
+    vec4 color;
+    vec4 halfExtents;
 };
 
 #ifndef __cplusplus

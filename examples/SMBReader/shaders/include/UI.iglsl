@@ -1,6 +1,6 @@
 
 #ifdef __cplusplus
-#include "../shaders/include/TypeConversion.iglsl"
+#include "TypeConversion.iglsl"
 #endif 
 
 #define ROUNDED_CORNERS 1
@@ -163,14 +163,6 @@ struct FontDataStruct
 	uint globalWidthModifier;
     uint fontWidthOffset;
     uint pad1;
-};
-
-struct VkDrawIndirectCommand 
-{
-    uint vertexCount;
-    uint instanceCount;
-    uint firstVertex;
-    uint firstInstance;
 };
 
 #ifndef __cplusplus

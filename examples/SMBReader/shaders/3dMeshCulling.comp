@@ -5,6 +5,7 @@
 #include "include/Math.iglsl"
 #include "include/Mesh.iglsl"
 #include "include/Lights.iglsl"
+#include "include/Common.iglsl"
 
 struct UniformGrid
 {
@@ -203,7 +204,7 @@ void main()
 
         meshDetailsIndex = rends.renderables[index].meshIndex;
 
-        meshTopologyIndex = perModelBuffer.objects[meshDetailsIndex].meshTopologyType;
+        meshTopologyIndex = GET_MESH_DETAILS_MESH_TOPOLOGY(perModelBuffer.objects[meshDetailsIndex].vertexComponentsVertexStrideMeshTopologyType);
 
         GeometryDetails lGeomDetails = geomDetails.details[geomRends.geomRenderables[geomRenderableIndex].geomDescIndex];
 

@@ -66,16 +66,16 @@ void main()
     
     mat4 worldMatrix = geomRends.geomRenderables[geomInstIndex].transform * rends.renderables[renderableIndex].transform; 
 
-    uint comp = perModelBuffer.objects[meshIndex].vertexComponents;
- 
-    uint stride = perModelBuffer.objects[meshIndex].vertexStride;
+    uint comp = GET_MESH_DETAILS_VERTEX_COMPONENTS(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
+
+    uint stride = GET_MESH_DETAILS_VERTEX_STRIDE(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 
     uint offset = (stride * gl_VertexIndex) + perModelBuffer.objects[meshIndex].vertexByteOffset;
 
     normal = vec3(0.0);
     outColor = vec4(1.0);
 
-    if ((comp&COMPRESSED)==COMPRESSED)
+    if ((comp&COMPONENT_COMPRESSED)==COMPONENT_COMPRESSED)
     {
         if ((comp&COMPONENT_BONES2)==COMPONENT_BONES2)
         {

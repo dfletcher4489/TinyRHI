@@ -3,6 +3,7 @@
 #include "include/Math.iglsl"
 #include "include/Mesh.iglsl"
 #include "include/Lights.iglsl"
+#include "include/Common.iglsl"
 
 layout(push_constant) uniform GlobalContext 
 {

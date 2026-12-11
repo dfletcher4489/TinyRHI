@@ -438,7 +438,7 @@ enum VertexComponents
 	COLOR = 64,
 	TANGENT = 128,
 	POSITION3 = 256,
-	COMPRESSED = 0x80000000,
+	COMPRESSED = 512,
 };
 
 enum VertexPosition

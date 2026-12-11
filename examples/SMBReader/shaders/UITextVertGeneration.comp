@@ -4,6 +4,7 @@
 #extension GL_EXT_shader_8bit_storage : enable
 
 #include "include/UI.iglsl"
+#include "include/Common.iglsl"
 
 #define BITMAP_FONT_BOTTOM_ADJUSTED 2
 
@@ -36,7 +37,7 @@ layout(set = 0, binding = 5) writeonly buffer UITextVertices
 
 layout(set = 0, binding = 6) writeonly buffer commands
 {
-    VkDrawIndirectCommand command[];
+    VertexIndirectCommand command[];
 } comStructs;
 
 layout(set = 0, binding = 7) readonly buffer FontWidths

@@ -290,15 +290,19 @@ PixelColorData ZeroColorData()
 
 float GetPixelBlendWeight(BlendDetails details, uint textureIndex)
 {
-    float ret = 1.0; 
+    float ret = 1.0;
+    
+    uint type = GET_BLEND_DETAILS_TYPE(details.typeAlphaMapHandleBlendFactor);
 
-    switch(details.type)
+    uint handOrFact = GET_BLEND_DETAILS_HANDLE_OR_FACTOR(details.typeAlphaMapHandleBlendFactor);
+
+    switch(type)
     {
         case ConstantAlpha:
-            ret = uintBitsToFloat(details.alphaMapHandleBlendFactor);
+            ret = float(handOrFact) / float(BLEND_DETAILS_HANDLE_OR_FACTOR_MAX);
             break;
         case BlendMap:
-            ret = texture(sampler2D(Textures[details.alphaMapHandleBlendFactor], samplerLinear), texCoords[0]).r;
+            ret = texture(sampler2D(Textures[handOrFact], samplerLinear), texCoords[textureIndex]).r;
             break;
         default:
             break;
@@ -309,11 +313,13 @@ float GetPixelBlendWeight(BlendDetails details, uint textureIndex)
 
 void main() 
 {
-    uint materialStart = rends.renderables[renderableIndex].materialStart;
+    uint materialStartBlendLayerStartMaterialCount = rends.renderables[renderableIndex].meshMaterialStartBlendLayerStartMaterialCount;
 
-    uint blendStart = rends.renderables[renderableIndex].blendLayersStart;
+    uint materialStart = GET_MESH_RENDERABLE_MATERIAL_START(materialStartBlendLayerStartMaterialCount);
 
-    uint materialCount = rends.renderables[renderableIndex].materialCount;
+    uint blendStart = GET_MESH_RENDERABLE_BLEND_LAYERS_START(materialStartBlendLayerStartMaterialCount);
+
+    uint materialCount = GET_MESH_RENDERABLE_MATERIAL_COUNT(materialStartBlendLayerStartMaterialCount);
 
     mat3 normalMatrix = mat3(rends.renderables[renderableIndex].adjointMatrix);
 
@@ -340,14 +346,16 @@ void main()
         colorData.diffuse = mat.albedoColor.xyz;
         colorData.specular = mat.specular.xyz;
         colorData.emissive = mat.emissive.xyz;
-        colorData.shininess = mat.shininess;
+        colorData.shininess = mat.specular.w;
+
+        uint materialFlags = mat.textureHandles.w;
         
-        if ((mat.materialFlags & ALBEDOMAPPED) == ALBEDOMAPPED)
+        if ((materialFlags & ALBEDOMAPPED) == ALBEDOMAPPED)
         {
            colorData.diffuse *= texture(sampler2D(Textures[mat.textureHandles.x], samplerLinear), texCoords[textureIndex++]).rgb;
         }
     
-        if ((mat.materialFlags & WORLDNORMALMAPPED) == WORLDNORMALMAPPED)
+        if ((materialFlags & WORLDNORMALMAPPED) == WORLDNORMALMAPPED)
         {
             vec3 normal = texture(sampler2D(Textures[mat.textureHandles.y], samplerLinear), texCoords[textureIndex++]).rgb;
 
@@ -355,13 +363,13 @@ void main()
 
             lightAffected = true;
         } 
-        else if ((mat.materialFlags & VERTEXNORMAL) == VERTEXNORMAL)
+        else if ((materialFlags & VERTEXNORMAL) == VERTEXNORMAL)
         {
             colorData.normal = inNormal;
 
             lightAffected = true;
         }
-        else if ((mat.materialFlags & TANGENTNORMALMAPPED) == TANGENTNORMALMAPPED)
+        else if ((materialFlags & TANGENTNORMALMAPPED) == TANGENTNORMALMAPPED)
         {
             vec3 N = normalize(inNormal);
             vec3 T = normalize(inTangent.xyz);

@@ -87,9 +87,9 @@ void main()
 
     GeometryDetails lGeomDetails = geomDetails.details[geomRends.geomRenderables[geomInstIndex].geomDescIndex];
 
-    uint comp = perModelBuffer.objects[meshIndex].vertexComponents;
+    uint comp = GET_MESH_DETAILS_VERTEX_COMPONENTS(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 
-    uint stride = perModelBuffer.objects[meshIndex].vertexStride;
+    uint stride = GET_MESH_DETAILS_VERTEX_STRIDE(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 
     uint offset = (stride * gl_VertexIndex) + perModelBuffer.objects[meshIndex].vertexByteOffset;
 
@@ -99,7 +99,7 @@ void main()
 
     mat4 meshWorld = geomRends.geomRenderables[geomInstIndex].transform * rends.renderables[renderableIndex].transform;
 
-    if ((comp&COMPRESSED)==COMPRESSED)
+    if ((comp&COMPONENT_COMPRESSED)==COMPONENT_COMPRESSED)
     {
         if ((comp&COMPONENT_BONES2)==COMPONENT_BONES2)
         {

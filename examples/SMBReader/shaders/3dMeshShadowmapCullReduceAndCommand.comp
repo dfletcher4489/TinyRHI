@@ -3,6 +3,7 @@
 #include "include/Math.iglsl"
 #include "include/Mesh.iglsl"
 #include "include/Lights.iglsl"
+#include "include/Common.iglsl"
 
 layout(push_constant) uniform GlobalContext 
 {
@@ -79,7 +80,7 @@ void main()
 
         meshIndex = rends.renderables[lIndex].meshIndex;
 
-        meshTopologyIndex = perModelBuffer.objects[meshIndex].meshTopologyType;
+        meshTopologyIndex = GET_MESH_DETAILS_MESH_TOPOLOGY(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
     }
 
     uint wgVisibleCount = atomicAdd(visibleCount[meshTopologyIndex], (lightMeshCount > 0) ? 1u : 0u);

@@ -1,6 +1,6 @@
 
 #ifdef __cplusplus
-#include "../shaders/include/TypeConversion.iglsl"
+#include "TypeConversion.iglsl"
 #endif 
 
 #define LIGHT_TYPE_DIRECTIONAL 0

@@ -179,20 +179,20 @@ static std::array<StringView, 1> mainLayoutAttachments =
 
 struct IndirectDrawData
 {
-	AllocationInstanceIndex commandBufferAlloc;
-	AllocationInstanceIndex commandBufferAllocGeometry2;
 	int commandBufferCount;
 	int commandBufferSize;
+	AllocationInstanceIndex commandBufferAlloc;
+	AllocationInstanceIndex commandBufferAllocTris;
 	AllocationInstanceIndex commandBufferCountAlloc;
-	AllocationInstanceIndex commandBufferCountAllocGeometry2;
+	AllocationInstanceIndex commandBufferCountAllocTris;
 	ShaderResourceSetHandle indirectDrawDescriptor;
-	ShaderResourceSetHandle indirectDrawDescriptorGeometry2;
+	ShaderResourceSetHandle indirectDrawDescriptorTris;
 	PipelineHandleIndex indirectDrawPipeline;
-	PipelineHandleIndex indirectDrawPipelineGeometry2;
+	PipelineHandleIndex indirectDrawPipelineTris;
 	ShaderResourceSetHandle indirectCullDescriptor;
 	PipelineHandleIndex indirectCullPipeline;
 	AllocationInstanceIndex indirectGlobalIDsAlloc;
-	AllocationInstanceIndex indirectGlobalIDsAllocGeometry2;
+	AllocationInstanceIndex indirectGlobalIDsAllocTris;
 };
 
 struct WorldSpaceGPUPartition
@@ -752,7 +752,13 @@ struct WindowSize
 	float width;
 	float height;
 	float aspect; 
-} windowSize{ .width = 800.0, .height = 600.0, .aspect = 800.0/600.0 };
+} 
+windowSize
+{	
+	.width = 800.0, 
+	.height = 600.0, 
+	.aspect = 800.0/600.0 
+};
 
 static int globalJointCreated = 0;
 
@@ -1180,7 +1186,7 @@ void ApplicationLoop::Execute()
 				{
 					updateMainDrawCommand = framesInFlight;
 					GlobalRenderer::gRenderInstance.InsertTransferCommand(mainIndirectDrawData.commandBufferCountAlloc, sizeof(uint32_t) * 2, 0, 0);
-					GlobalRenderer::gRenderInstance.InsertTransferCommand(mainIndirectDrawData.commandBufferCountAllocGeometry2, sizeof(uint32_t) * 2, 0, 0);
+					GlobalRenderer::gRenderInstance.InsertTransferCommand(mainIndirectDrawData.commandBufferCountAllocTris, sizeof(uint32_t) * 2, 0, 0);
 				}
 
 				if (mainDrawRenderableCount != mainIndirectDrawData.commandBufferCount)
@@ -1297,7 +1303,7 @@ void ApplicationLoop::Execute()
 
 					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(mainIndirectDrawData.indirectDrawPipeline, currentFrameGraphIndex, 1, 1);
 
-					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(mainIndirectDrawData.indirectDrawPipelineGeometry2, currentFrameGraphIndex, 1, 1);
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(mainIndirectDrawData.indirectDrawPipelineTris, currentFrameGraphIndex, 1, 1);
 
 					if (showJoints)
 					{
@@ -3030,26 +3036,26 @@ int CreateGenericMeshCommandBuffers(int count)
 	ShaderResourceSetContext genericMeshRSContext{ &mainAppLogger, false };
 
 	mainIndirectDrawData.commandBufferAlloc = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, GetDriverIndexedIndirectDrawCommandSize(), count, GetDriverIndexedIndirectDrawCommandAlign(), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
-	mainIndirectDrawData.commandBufferAllocGeometry2 = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, GetDriverIndexedIndirectDrawCommandSize(), count, GetDriverIndexedIndirectDrawCommandAlign(), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
+	mainIndirectDrawData.commandBufferAllocTris = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, GetDriverIndexedIndirectDrawCommandSize(), count, GetDriverIndexedIndirectDrawCommandAlign(), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
 
 	mainIndirectDrawData.commandBufferCountAlloc = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, sizeof(uint32_t), 2, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
-	mainIndirectDrawData.commandBufferCountAllocGeometry2 = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, sizeof(uint32_t), 2, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
+	mainIndirectDrawData.commandBufferCountAllocTris = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, sizeof(uint32_t), 2, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
 
 	ShaderResourceSetBuilder indirectCullBuilder = GlobalRenderer::gRenderInstance.AllocateShaderResourceSet(mainDescriptorManagerIndex, shaderGraphHandles[RENDEROBJCULL], 0, MAX_FRAMES_IN_FLIGHT);
 	
 	mainIndirectDrawData.indirectCullDescriptor = indirectCullBuilder();
 
 	mainIndirectDrawData.indirectGlobalIDsAlloc = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, sizeof(uint32_t), mainIndirectDrawData.commandBufferSize, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::R32_UINT, BufferAlignmentType::NO_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
-	mainIndirectDrawData.indirectGlobalIDsAllocGeometry2 = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, sizeof(uint32_t), mainIndirectDrawData.commandBufferSize, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::R32_UINT, BufferAlignmentType::NO_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
+	mainIndirectDrawData.indirectGlobalIDsAllocTris = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, sizeof(uint32_t), mainIndirectDrawData.commandBufferSize, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::R32_UINT, BufferAlignmentType::NO_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
 
 	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &mainIndirectDrawData.commandBufferAlloc, 0, 1, 0);
-	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &mainIndirectDrawData.commandBufferAllocGeometry2, 1, 1, 0);
+	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &mainIndirectDrawData.commandBufferAllocTris, 1, 1, 0);
 	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalMeshLocation, 0, 1, 1);
 	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalBufferLocation, 0, 1, 2);
 	indirectCullBuilder.BindBufferView(&genericMeshRSContext, &mainIndirectDrawData.indirectGlobalIDsAlloc, 0, 1, 3);
-	indirectCullBuilder.BindBufferView(&genericMeshRSContext, &mainIndirectDrawData.indirectGlobalIDsAllocGeometry2, 1, 1, 3);
+	indirectCullBuilder.BindBufferView(&genericMeshRSContext, &mainIndirectDrawData.indirectGlobalIDsAllocTris, 1, 1, 3);
 	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &mainIndirectDrawData.commandBufferCountAlloc, 0, 1, 4);
-	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &mainIndirectDrawData.commandBufferCountAllocGeometry2, 1, 1, 4);
+	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &mainIndirectDrawData.commandBufferCountAllocTris, 1, 1, 4);
 	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalRenderableLocation, 0, 1, 5);
 	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalGeometryDescriptionsLocation, 0, 1, 6);
 	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalGeometryRenderableLocation, 0, 1, 7);
@@ -3145,11 +3151,11 @@ int CreateGenericMeshCommandBuffers(int count)
 
 	indirectDrawBuilder = GlobalRenderer::gRenderInstance.AllocateShaderResourceSet(mainDescriptorManagerIndex, shaderGraphHandles[GENERIC], 2, MAX_FRAMES_IN_FLIGHT);
 
-	mainIndirectDrawData.indirectDrawDescriptorGeometry2 = indirectDrawBuilder();
+	mainIndirectDrawData.indirectDrawDescriptorTris = indirectDrawBuilder();
 
 	indirectDrawBuilder.BindBufferToShaderResource(&genericMeshTriListRSontext, &globalMeshLocation, 0, 1, 0);
 	indirectDrawBuilder.BindBufferToShaderResource(&genericMeshTriListRSontext, &globalVertexBuffer, 0, 1, 1);
-	indirectDrawBuilder.BindBufferView(&genericMeshTriListRSontext, &mainIndirectDrawData.indirectGlobalIDsAllocGeometry2, 0, 1, 2);
+	indirectDrawBuilder.BindBufferView(&genericMeshTriListRSontext, &mainIndirectDrawData.indirectGlobalIDsAllocTris, 0, 1, 2);
 	indirectDrawBuilder.BindBufferToShaderResource(&genericMeshTriListRSontext, &globalLightBuffer, 0, 1, 3);
 	indirectDrawBuilder.BindBufferView(&genericMeshTriListRSontext, &globalLightTypesBuffer, 0, 1, 4);
 	indirectDrawBuilder.BindBufferToShaderResource(&genericMeshTriListRSontext, &globalMaterialsLocation, 0, 1, 5);
@@ -3166,7 +3172,7 @@ int CreateGenericMeshCommandBuffers(int count)
 	std::array<ShaderResourceSetHandle, 3> indirectDrawDescriptors2 = {
 		globalBufferDescriptor,
 		globalTexturesDescriptor,
-		mainIndirectDrawData.indirectDrawDescriptorGeometry2,
+		mainIndirectDrawData.indirectDrawDescriptorTris,
 	};
 
 	indirectDrawBuilder.UploadConstant(&genericMeshTriListRSontext, &mainGrid, 0);
@@ -3181,12 +3187,12 @@ int CreateGenericMeshCommandBuffers(int count)
 		.descriptorsetid = indirectDrawDescriptors2.data(),
 		.indexBufferHandle = globalIndexBuffer,
 		.indexSize = 2,
-		.indirectAllocation = mainIndirectDrawData.commandBufferAllocGeometry2,
+		.indirectAllocation = mainIndirectDrawData.commandBufferAllocTris,
 		.indirectDrawCount = mainIndirectDrawData.commandBufferSize,
-		.indirectCountAllocation = mainIndirectDrawData.commandBufferCountAllocGeometry2
+		.indirectCountAllocation = mainIndirectDrawData.commandBufferCountAllocTris
 	};
 
-	mainIndirectDrawData.indirectDrawPipelineGeometry2 = GlobalRenderer::gRenderInstance.CreateGraphicsPipelineObject(&indirectDrawCreate2);
+	mainIndirectDrawData.indirectDrawPipelineTris = GlobalRenderer::gRenderInstance.CreateGraphicsPipelineObject(&indirectDrawCreate2);
 
 	if (PipelineHandleIndex() == mainIndirectDrawData.indirectDrawPipeline)
 	{
@@ -5201,11 +5207,15 @@ int CreateRenderable(int meshCPURenderableIndex, int meshGPURenderableIndex, con
 
 	meshCpuRenderable->instanceCount = renderable.instanceCount = instanceCount;
 	meshCpuRenderable->meshIndex = renderable.meshIndex = meshIndex;
-	meshCpuRenderable->meshBlendRangeIndex = renderable.blendLayersStart = blendStart;
-	meshCpuRenderable->meshMaterialRangeIndex = renderable.materialStart = materialStart;
-	meshCpuRenderable->meshBlendRangeCount = meshCpuRenderable->meshMaterialCount = renderable.materialCount = materialCount;
+	meshCpuRenderable->meshBlendRangeIndex = blendStart;
+	meshCpuRenderable->meshMaterialRangeIndex = materialStart;
+	meshCpuRenderable->meshBlendRangeCount = meshCpuRenderable->meshMaterialCount = materialCount;
 	meshCpuRenderable->renderableIndex = meshGPURenderableIndex;
-	
+
+	PACK_MESH_RENDERABLE_MATERIAL_START(renderable.meshMaterialStartBlendLayerStartMaterialCount, materialStart);
+	PACK_MESH_RENDERABLE_MATERIAL_COUNT(renderable.meshMaterialStartBlendLayerStartMaterialCount, materialCount);
+	PACK_MESH_RENDERABLE_BLEND_LAYERS_START(renderable.meshMaterialStartBlendLayerStartMaterialCount, blendStart);
+
 	renderable.geomInstIndex = geomIndex;
 	renderable.transform = mat;
 
@@ -5228,12 +5238,12 @@ int CreateMaterial(
 
 	material.albedoColor = color;
 
-	material.materialFlags = flags;
-
 	for (int i = 0; i < textureCount; i++)
 	{
 		ptr[i] = texturesIDs + i;
 	}
+
+	material.textureHandles.w = flags;
 
 	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&material, globalMaterialsLocation, sizeof(Material), sizeof(Material) * gpuMaterialID, TransferType::CACHED);
 
@@ -5258,14 +5268,14 @@ int CreateMaterial(
 	material.albedoColor = diffuseColor;
 	material.emissive = emissiveColor;
 	material.specular = specularColor;
-	material.shininess = shininess;
-
-	material.materialFlags = flags;
+	material.specular.w = shininess;
 
 	for (int i = 0; i < textureCount; i++)
 	{
 		ptr[i] = texturesIDs + i;
 	}
+
+	material.textureHandles.w = flags;
 
 	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&material, globalMaterialsLocation, sizeof(Material), sizeof(Material) * gpuMaterialID, TransferType::CACHED);
 
@@ -5320,21 +5330,20 @@ int CreateMeshHandle(
 
 	MeshDetails handles{};
 
-	handles.vertexComponents = vertexFlags;
-	handles.vertexStride = vertexStride;
+	PACK_MESH_DETAILS_VERTEX_COMPONENTS(handles.vertexComponentsVertexStrideMeshTopologyType, vertexFlags);
+	PACK_MESH_DETAILS_VERTEX_STRIDE(handles.vertexComponentsVertexStrideMeshTopologyType, vertexStride);
 
 	handles.indexCount = mesh->indicesCount;
 	handles.firstIndex = gpuIndexAlloc / mesh->indexSize;
 	handles.vertexByteOffset = gpuVertexAlloc;
-	handles.meshTopologyType = topology;
 
 	switch (topology)
 	{
 	case TRIANGLES:
-		handles.meshTopologyType = TriLists;
+		PACK_MESH_DETAILS_MESH_TOPOLOGY(handles.vertexComponentsVertexStrideMeshTopologyType, TriLists);
 		break;
 	case TRISTRIPS:
-		handles.meshTopologyType = TriStrips;
+		PACK_MESH_DETAILS_MESH_TOPOLOGY(handles.vertexComponentsVertexStrideMeshTopologyType, TriStrips);
 		break;
 	default:
 		mainAppLogger.AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("Invalid topology submitted for binning"));
@@ -5502,10 +5511,10 @@ int CreateBlendRange(int gpuBlendRangeID, int* blendIDs, int blendCount)
 
 int CreateBlendDetails(int gpuBlendDescID, int type, float constantAlpha)
 {
-	BlendDetails details;
+	BlendDetails details{};
 
-	details.type = type;
-	details.alphaMapHandleBlendFactor = std::bit_cast<uint32_t, float>(constantAlpha);
+	PACK_BLEND_DETAILS_TYPE(details.typeAlphaMapHandleBlendFactor, type);
+	PACK_BLEND_DETAILS_HANDLE_OR_FACTOR(details.typeAlphaMapHandleBlendFactor, (uint32_t)(BLEND_DETAILS_HANDLE_OR_FACTOR_MAX * constantAlpha));
 
 	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&details, globalBlendDetailsLocation, sizeof(BlendDetails),  sizeof(BlendDetails) * gpuBlendDescID, TransferType::CACHED);
 
@@ -5514,10 +5523,10 @@ int CreateBlendDetails(int gpuBlendDescID, int type, float constantAlpha)
 
 int CreateBlendDetails(int gpuBlendDescID, int type, int mapID)
 {
-	BlendDetails details;
+	BlendDetails details{};
 
-	details.type = type;
-	details.alphaMapHandleBlendFactor = mapID;
+	PACK_BLEND_DETAILS_TYPE(details.typeAlphaMapHandleBlendFactor, type);
+	PACK_BLEND_DETAILS_HANDLE_OR_FACTOR(details.typeAlphaMapHandleBlendFactor, mapID);
 
 	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&details, globalBlendDetailsLocation, sizeof(BlendDetails), sizeof(BlendDetails) * gpuBlendDescID, TransferType::CACHED);
 

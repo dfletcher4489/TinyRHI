@@ -9,15 +9,15 @@
 layout(location = 0) out vec4 color;
 layout(location = 1) flat out uint modelIndex;
 
-layout(set = 0, binding = 0) uniform GlobalContext 
+layout(set = 0, binding = 0) uniform globalCameraContext
 {
     mat4 view;
     mat4 proj;
     mat4 world;
     Frustum f;
-} gs;
+} cData;
 
-layout(set = 1, binding = 0) readonly buffer DDSBuffer 
+layout(set = 1, binding = 0) readonly buffer globalDebugDrawStructBuffer 
 {
     DebugDrawStruct objects[];
 } ddsbuffer;
@@ -68,7 +68,7 @@ void main()
 
     color = mainStruct.color;
 
-    mat4 VP = gs.proj * gs.view;
+    mat4 VP = cData.proj * cData.view;
 
     if (debugType == DEBUG_DRAW_TYPE_BOX)
     {
@@ -88,7 +88,7 @@ void main()
  
        vec4 pos = vec4(mainStruct.center.x+x, mainStruct.center.y+y, mainStruct.center.z, 1.0);
 
-       mat4 billboardMat = CreateBillboardMatrix(gs.world[3].xyz, pos);
+       mat4 billboardMat = CreateBillboardMatrix(cData.world[3].xyz, pos);
 
        gl_Position = VP  * pos;
     }

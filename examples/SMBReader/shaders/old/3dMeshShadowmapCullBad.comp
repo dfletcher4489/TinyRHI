@@ -27,12 +27,12 @@ layout(set = 0, binding = 6) readonly buffer RENDBuffer
 layout(set = 0, binding = 7) readonly buffer PMBuffer 
 {
     MeshDetails objects[];
-} perModelBuffer;
+} mdb;
 
-layout(set = 0, binding = 8) readonly buffer GeomInstBuffer
+layout(set = 0, binding = 8) readonly buffer globalGeometryRenderablesBuffer
 {
     GeometryRenderable geomRenderables[];
-} geomRends;
+} grb;
 
 layout(set = 0, binding = 9) readonly buffer GLBuffer 
 {
@@ -105,7 +105,7 @@ void main()
     
         meshIndex = rends.renderables[index].meshIndex;
 
-        vec4 sphere = perModelBuffer.objects[rends.renderables[index].meshIndex].sphere;
+        vec4 sphere = mdb.objects[rends.renderables[index].meshIndex].sphere;
 
         mat4 worldM = mats[1].matrices[geomInstIndex] * mats[0].matrices[index];
 
@@ -238,8 +238,8 @@ void main()
         imageStore(globalSMRenderableCount, int(index), uvec4(lightMeshCount, 0, 0, 0));
     
         cmdBuffer.commands[writeOutIndex].instanceCount = lightMeshCount;
-        cmdBuffer.commands[writeOutIndex].firstIndex = perModelBuffer.objects[meshIndex].firstIndex;
-        cmdBuffer.commands[writeOutIndex].indexCount = perModelBuffer.objects[meshIndex].indexCount;
+        cmdBuffer.commands[writeOutIndex].firstIndex = mdb.objects[meshIndex].firstIndex;
+        cmdBuffer.commands[writeOutIndex].indexCount = mdb.objects[meshIndex].indexCount;
         cmdBuffer.commands[writeOutIndex].firstInstance = 0;
         cmdBuffer.commands[writeOutIndex].vertexOffset = 0;
     

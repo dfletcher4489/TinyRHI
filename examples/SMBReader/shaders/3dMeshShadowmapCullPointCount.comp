@@ -26,12 +26,12 @@ layout(set = 0, binding = 6) readonly buffer RENDBuffer
 layout(set = 0, binding = 7) readonly buffer PMBuffer 
 {
     MeshDetails objects[];
-} perModelBuffer;
+} mdb;
 
-layout(set = 0, binding = 8) readonly buffer GeomInstBuffer
+layout(set = 0, binding = 8) readonly buffer globalGeometryRenderablesBuffer
 {
     GeometryRenderable geomRenderables[];
-} geomRends;
+} grb;
 
 layout(set = 0, binding = 9) readonly buffer GLBuffer 
 {
@@ -83,7 +83,7 @@ void main()
     
             uint meshIndex = rends.renderables[globalMeshIndex].meshIndex;
 
-            vec4 sphere = perModelBuffer.objects[meshIndex].sphere;
+            vec4 sphere = mdb.objects[meshIndex].sphere;
 
             mat4 worldM = mats[1].matrices[geomInstIndex] * mats[0].matrices[globalMeshIndex];
 

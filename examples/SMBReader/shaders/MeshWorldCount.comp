@@ -26,22 +26,22 @@ layout(set = 0, binding = 0) buffer Counts
 layout(set = 0, binding = 1) readonly buffer PMBuffer 
 {
     MeshDetails objects[];
-} perModelBuffer;
+} mdb;
 
 layout(set = 0, binding = 2) buffer RENDBuffer
 {
     MeshRenderable renderables[];
 } rends;
 
-layout(set = 0, binding = 3) readonly buffer GeomDescBuffer
+layout(set = 0, binding = 3) readonly buffer globalGeometryDetailsBuffer
 {
     GeometryDetails details[];
 } geomDetails;
 
-layout(set = 0, binding = 4) readonly buffer GeomInstBuffer
+layout(set = 0, binding = 4) readonly buffer globalGeometryRenderablesBuffer
 {
     GeometryRenderable geomRenderables[];
-} geomRends;
+} grb;
 
 layout(set = 0, binding = 5) readonly buffer Transforms
 {
@@ -77,7 +77,7 @@ void main()
         {
             uint currentRenderableGeom = rends.renderables[i].geomInstIndex;
 
-            GeometryDetails lGeomDetails = geomDetails.details[geomRends.geomRenderables[currentRenderableGeom].geomDescIndex];
+            GeometryDetails lGeomDetails = geomDetails.details[grb.geomRenderables[currentRenderableGeom].geomDescIndex];
 
             mat4 worldM = mats[1].matrices[currentRenderableGeom] * mats[0].matrices[i];
 

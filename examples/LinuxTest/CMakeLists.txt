@@ -10,7 +10,15 @@ file(GLOB APP_HEADERS)
 
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/shaders/compiled)
 
-add_executable(${PROJECT_NAME} ${APP_SOURCES} ${APP_HEADERS})
+file(GLOB GLOBAL_SHADERS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/layouts/*.sgr" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.vert" 
+                         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.comp" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.frag" 
+)
+
+file(GLOB GLOBAL_PIPELINE_LAYOUTS "${CMAKE_CURRENT_SOURCE_DIR}/pipelineLayout/*.pld")
+
+file(GLOB GLOBAL_ATTACHMENT_LAYOUTS "${CMAKE_CURRENT_SOURCE_DIR}/attachmentdescriptions/*.adf")
+
+add_executable(${PROJECT_NAME} ${APP_SOURCES} ${APP_HEADERS} ${GLOBAL_SHADERS} ${GLOBAL_PIPELINE_LAYOUTS} ${GLOBAL_ATTACHMENT_LAYOUTS})
 
 target_include_directories (${PROJECT_NAME} PRIVATE ${APP_INCLUDES})
 target_link_libraries(${PROJECT_NAME} PRIVATE Core)
@@ -23,6 +31,21 @@ source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}
         PREFIX "Source Files"
         FILES ${APP_SOURCES}
+    )
+
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}
+        PREFIX "Pipeline Layouts"
+        FILES ${GLOBAL_PIPELINE_LAYOUTS}
+    )
+
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}
+        PREFIX "Attachment Descriptions"
+        FILES ${GLOBAL_ATTACHMENT_LAYOUTS}
+    )
+
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/shaders
+        PREFIX "Shaders"
+        FILES ${GLOBAL_SHADERS}
     )
 
 add_custom_command(

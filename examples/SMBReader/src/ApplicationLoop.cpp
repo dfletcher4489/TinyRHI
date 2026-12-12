@@ -38,7 +38,8 @@
 #define MAX_JOINT_VISUALIZERS 10
 #define MAX_SMB_ARENAS 10
 
-enum DIRS {
+enum DIRS 
+{
 	RIGHT = 0,
 	LEFT = 1,
 	FORWARD = 2,
@@ -53,8 +54,6 @@ enum DIRS {
 enum ShaderResourceLayoutIdentifiers
 {
 	GENERIC = 0,
-	INTERPOLATE,
-	POLYNOMIAL,
 	RENDEROBJCULL,
 	DEBUGDRAW,
 	DEBUGCULL,
@@ -62,9 +61,7 @@ enum ShaderResourceLayoutIdentifiers
 	PREFIXADD,
 	WORLDORGANIZE,
 	WORLDASSIGN,
-	NORMALDEBUGDRAW,
-	SKYBOX,
-	OUTLINE, 
+	SKYBOX, 
 	FULLSCREEN, 
 	SHADOWMAPDRAW,
 	JOINTVISUAL,
@@ -97,20 +94,20 @@ enum ShaderResourceLayoutIdentifiers
 	LIGHTSHADOWMAPWORLDPOINTASSIGN,
 	LIGHTSHADOWMAPWORLDSPOTASSIGN,
 	SHADOWMAPGRIDCULLING,
-	GLTF,
-	SHADERRESOURCECOUNT
+	SHADERRESOURCECOUNT,
+	GENERICTRIS,
+	SHADOWMAPDRAWTRIS,
+	TOTALSHADERGRAPHVARIATIONS,
 };
 
-static std::array<GeneratedPipelineInstanceIndex, SHADERRESOURCECOUNT+1> pipelineHandles{};
+static std::array<GeneratedPipelineInstanceIndex, TOTALSHADERGRAPHVARIATIONS> pipelineHandles{};
 static std::array<RenderShaderGraphIndex, SHADERRESOURCECOUNT> shaderGraphHandles{};
 
-static std::array<StringView, 14> pds = {
+static std::array<StringView, 11> plds = 
+{
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("GenericPipeline.pld"),
-	STRING_VIEW_FROM_LITERAL_INIT_LIST("TextPipeline.pld"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("DebugPipeline.pld"),
-	STRING_VIEW_FROM_LITERAL_INIT_LIST("NormalDebugPipeline.pld"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("SkyboxPipeline.pld"),
-	STRING_VIEW_FROM_LITERAL_INIT_LIST("OutlinePipeline.pld"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("FullscreenPipeline.pld"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("ShadowMap.pld"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("JointVisualPipeline.pld"),
@@ -121,22 +118,19 @@ static std::array<StringView, 14> pds = {
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("ShadowMapTris.pld"),
 };
 
-std::array<GenericRenderPipelineInfoIndex, pds.size()> pdsHandles{};
+static std::array<GenericRenderPipelineInfoIndex, plds.size()> pldsHandles{};
 
-static std::array<StringView, SHADERRESOURCECOUNT> layouts = {
+static std::array<StringView, SHADERRESOURCECOUNT> layouts = 
+{
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("3DTexturedLayout.sgr"),
-	STRING_VIEW_FROM_LITERAL_INIT_LIST("InterpolateMeshLayout.sgr"),
-	STRING_VIEW_FROM_LITERAL_INIT_LIST("PolynomialLayout.sgr"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("IndirectCull.sgr"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("DebugDraw.sgr"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("IndirectDebug.sgr"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("PrefixSum.sgr"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("PrefixSumAdd.sgr"),
-	STRING_VIEW_FROM_LITERAL_INIT_LIST("WorldObjectDivison.sgr"),
+	STRING_VIEW_FROM_LITERAL_INIT_LIST("MeshWorldCount.sgr"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("MeshWorldAssignments.sgr"),
-	STRING_VIEW_FROM_LITERAL_INIT_LIST("NormalDebug.sgr"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("Skybox.sgr"),
-	STRING_VIEW_FROM_LITERAL_INIT_LIST("OutlineLayout.sgr"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("FullscreenLayout.sgr"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("ShadowMapLayout.sgr"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("JointVisualSL.sgr"),
@@ -169,7 +163,6 @@ static std::array<StringView, SHADERRESOURCECOUNT> layouts = {
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("ShadowMapCullPointAssign.sgr"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("ShadowMapCullSpotAssign.sgr"),
 	STRING_VIEW_FROM_LITERAL_INIT_LIST("ShadowMapGridCulling.sgr"),
-	STRING_VIEW_FROM_LITERAL_INIT_LIST("3DGLTF.sgr")
 };
 
 static std::array<StringView, 1> mainLayoutAttachments =
@@ -208,10 +201,8 @@ struct WorldSpaceGPUPartition
 	PipelineHandleIndex sumAfterPipeline;
 	ShaderResourceSetHandle sumAppliedToBinDescriptors;
 	PipelineHandleIndex sumAppliedToBinPipeline;
-	
 	ShaderResourceSetHandle preWorldSpaceDivisionDescriptor; //for getting all the counts
 	PipelineHandleIndex preWorldSpaceDivisionPipeline;
-
 	ShaderResourceSetHandle postWorldSpaceDivisionDescriptor; //for assigning all the slots
 	PipelineHandleIndex postWorldSpaceDivisionPipeline;
 	AllocationInstanceIndex worldSpaceDivisionAlloc; //where all the assignments go 
@@ -3204,7 +3195,7 @@ int CreateGenericMeshCommandBuffers(int count)
 	{
 		.vertexBufferHandle = ~0,
 		.vertexCount = 0,
-		.pipelinename = pipelineHandles[GLTF],
+		.pipelinename = pipelineHandles[GENERICTRIS],
 		.descCount = 3,
 		.descriptorsetid = indirectDrawDescriptors2.data(),
 		.indexBufferHandle = globalIndexBuffer,
@@ -3658,7 +3649,7 @@ int CreateLightsAndShadowMapManager(
 
 			.vertexBufferHandle = ~0,
 			.vertexCount = 0,
-			.pipelinename = pipelineHandles[SHADERRESOURCECOUNT],
+			.pipelinename = pipelineHandles[SHADOWMAPDRAWTRIS],
 			.descCount = 1,
 			.descriptorsetid = descriptor.data(),
 			.indexBufferHandle = globalIndexBuffer,
@@ -4884,11 +4875,11 @@ int ApplicationLoop::InitializeRuntime()
 	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(BasicShadow, 0, 0);
 	GlobalRenderer::gRenderInstance.CreateGraphicsQueueForAttachments(BasicShadow, 1, 0);
 
-	for (int i = 0; i < pds.size(); i++)
+	for (int i = 0; i < plds.size(); i++)
 	{
-		pdsHandles[i] = GlobalRenderer::gRenderInstance.CreateGenericRenderPipelineDescription(pds[i]);
+		pldsHandles[i] = GlobalRenderer::gRenderInstance.CreateGenericRenderPipelineDescription(plds[i]);
 
-		if (GenericRenderPipelineInfoIndex() == pdsHandles[i])
+		if (GenericRenderPipelineInfoIndex() == pldsHandles[i])
 		{
 			return -1;
 		}
@@ -4935,23 +4926,18 @@ int ApplicationLoop::InitializeRuntime()
 	std::array shadowMapFrameRenderPassSelection = { 0, 0 };
 	std::array shadowMapFrameSubRenderPassSelection = { 0, 0 };
 
-	pipelineHandles[GENERIC] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[GENERIC], pdsHandles[0], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
-	pipelineHandles[DEBUGDRAW] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[DEBUGDRAW], pdsHandles[2], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
-	pipelineHandles[NORMALDEBUGDRAW] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[NORMALDEBUGDRAW], pdsHandles[3], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
-	pipelineHandles[SKYBOX] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[SKYBOX], pdsHandles[4], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
-	pipelineHandles[OUTLINE] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[OUTLINE], pdsHandles[5], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
-	pipelineHandles[FULLSCREEN] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[FULLSCREEN], pdsHandles[6], fullScreenFrameGraphs.data(), frameRenderPassSelection.data() + 2, subPassSelection.data(), 1);
-	pipelineHandles[SHADOWMAPDRAW] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[SHADOWMAPDRAW], pdsHandles[7], shadowMapFrameGraphs.data(), shadowMapFrameRenderPassSelection.data(), shadowMapFrameSubRenderPassSelection.data(), 2);
-	pipelineHandles[SHADERRESOURCECOUNT] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[SHADOWMAPDRAW], pdsHandles[13], shadowMapFrameGraphs.data(), shadowMapFrameRenderPassSelection.data(), shadowMapFrameSubRenderPassSelection.data(), 2);
-	pipelineHandles[JOINTVISUAL] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[JOINTVISUAL], pdsHandles[8], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
-	pipelineHandles[UIDRAWING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UIDRAWING], pdsHandles[9], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
-	pipelineHandles[UIOBJECTDRAWING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UIOBJECTDRAWING], pdsHandles[10], frameGraphs.data(), frameRenderPassSelection.data() + 2, subPassSelection.data(), 1);
-	pipelineHandles[UITEXTRENDERING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UITEXTRENDERING], pdsHandles[11], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
-	pipelineHandles[GLTF] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[GENERIC], pdsHandles[12], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[GENERIC] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[GENERIC], pldsHandles[0], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[DEBUGDRAW] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[DEBUGDRAW], pldsHandles[1], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[SKYBOX] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[SKYBOX], pldsHandles[2], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[FULLSCREEN] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[FULLSCREEN], pldsHandles[3], fullScreenFrameGraphs.data(), frameRenderPassSelection.data() + 2, subPassSelection.data(), 1);
+	pipelineHandles[SHADOWMAPDRAW] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[SHADOWMAPDRAW], pldsHandles[4], shadowMapFrameGraphs.data(), shadowMapFrameRenderPassSelection.data(), shadowMapFrameSubRenderPassSelection.data(), 2);
+	pipelineHandles[JOINTVISUAL] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[JOINTVISUAL], pldsHandles[5], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[UIDRAWING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UIDRAWING], pldsHandles[6], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[UIOBJECTDRAWING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UIOBJECTDRAWING], pldsHandles[7], frameGraphs.data(), frameRenderPassSelection.data() + 2, subPassSelection.data(), 1);
+	pipelineHandles[UITEXTRENDERING] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[UITEXTRENDERING], pldsHandles[8], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[GENERICTRIS] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[GENERIC], pldsHandles[9], frameGraphs.data(), frameRenderPassSelection.data() + 1, subPassSelection.data() + 1, 1);
+	pipelineHandles[SHADOWMAPDRAWTRIS] = GlobalRenderer::gRenderInstance.CreateGraphicRenderStateObject(shaderGraphHandles[SHADOWMAPDRAW], pldsHandles[10], shadowMapFrameGraphs.data(), shadowMapFrameRenderPassSelection.data(), shadowMapFrameSubRenderPassSelection.data(), 2);
 
-
-	pipelineHandles[INTERPOLATE] = GlobalRenderer::gRenderInstance.CreateComputePipelineStateObject(shaderGraphHandles[INTERPOLATE]);
-	pipelineHandles[POLYNOMIAL] = GlobalRenderer::gRenderInstance.CreateComputePipelineStateObject(shaderGraphHandles[POLYNOMIAL]);
 	pipelineHandles[RENDEROBJCULL] = GlobalRenderer::gRenderInstance.CreateComputePipelineStateObject(shaderGraphHandles[RENDEROBJCULL]);
 	pipelineHandles[DEBUGCULL] = GlobalRenderer::gRenderInstance.CreateComputePipelineStateObject(shaderGraphHandles[DEBUGCULL]);
 	pipelineHandles[PREFIXSUM] = GlobalRenderer::gRenderInstance.CreateComputePipelineStateObject(shaderGraphHandles[PREFIXSUM]);
@@ -4987,7 +4973,7 @@ int ApplicationLoop::InitializeRuntime()
 
 	for (int i = 0; i < pipelineHandles.size(); i++)
 	{
-		if (GeneratedPipelineInstanceIndex() == pipelineHandles[i])
+		if (SHADERRESOURCECOUNT != i && GeneratedPipelineInstanceIndex() == pipelineHandles[i])
 		{
 			return -1;
 		}

@@ -6,12 +6,12 @@
 #include "include/Mesh.iglsl"
 #include "include/Common.iglsl"
 
-layout(push_constant) uniform GlobalContext {
+layout(push_constant) uniform globalConstantContext {
     uint debugType;
     uint totalCommandAllocated;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) writeonly buffer Commands 
+layout(set = 0, binding = 0) writeonly buffer globalCommandsBuffer 
 {
 	VertexIndirectCommand commands[];
 } cmdBuffer;
@@ -20,25 +20,25 @@ layout(set = 0, binding = 1, r32ui) uniform uimageBuffer globalDebugIndices;
 
 layout(set = 0, binding = 2) uniform usamplerBuffer globalDebugTypeIndices;
 
-layout(set = 0, binding = 3) uniform CameraData {
+layout(set = 0, binding = 3) uniform globalCameraData {
      mat4 view;
      mat4 proj;
      mat4 world;
      Frustum f;
 } cData;
 
-layout(set = 0, binding = 4) readonly buffer DDSBuffer 
+layout(set = 0, binding = 4) readonly buffer globalDebugDrawStructBuffer
 {
     DebugDrawStruct objects[];
 } ddsbuffer;
 
-layout(set = 0, binding = 5) writeonly buffer commandCounts 
+layout(set = 0, binding = 5) writeonly buffer globalCommandCounts 
 {
     uint visibleCount;
     uint invisibleCount;
 } cCounts;
 
-layout(set = 0, binding = 6) readonly buffer typeCounts 
+layout(set = 0, binding = 6) readonly buffer globalTypeCounts 
 {
     uint boxCount;
     uint sphereCount;
@@ -209,7 +209,7 @@ void main()
 
     barrier();
 
-    uint typeCount = GetCount(gs.debugType);
+    uint typeCount = GetCount(gcc.debugType);
 
     uint visible = 2;
 
@@ -219,7 +219,7 @@ void main()
     {
         debugIndex = uint(texelFetch(globalDebugTypeIndices, int(index)).r);
 
-        visible = uint(CheckDebugDrawAgainstFrustrum(gs.debugType, debugIndex));
+        visible = uint(CheckDebugDrawAgainstFrustrum(gcc.debugType, debugIndex));
     }
 
     uint invisibleIndex = atomicAdd(wgInvisibleCount, (visible == 0) ? 1u : 0u);
@@ -237,19 +237,19 @@ void main()
 
     if (index < typeCount)
     {
-        uint writeOutIndex = (visible == 1) ? (wgVisibleCount+visibleIndex) : ((gs.totalCommandAllocated)-1) - (wgInvisibleCount+invisibleIndex);
+        uint writeOutIndex = (visible == 1) ? (wgVisibleCount+visibleIndex) : ((gcc.totalCommandAllocated)-1) - (wgInvisibleCount+invisibleIndex);
         uint instanceCount = (visible & 1);
 
         imageStore(globalDebugIndices, int(writeOutIndex), uvec4(debugIndex, 0, 0, 0));
     
-        if (gs.debugType == DEBUG_DRAW_TYPE_BOX)
+        if (gcc.debugType == DEBUG_DRAW_TYPE_BOX)
         {
             cmdBuffer.commands[writeOutIndex].vertexCount = 24;
             cmdBuffer.commands[writeOutIndex].instanceCount = instanceCount;
             cmdBuffer.commands[writeOutIndex].firstVertex = 0;
             cmdBuffer.commands[writeOutIndex].firstInstance = 0;
         }
-        else if (gs.debugType == DEBUG_DRAW_TYPE_SPHERE)
+        else if (gcc.debugType == DEBUG_DRAW_TYPE_SPHERE)
         {
             vec4 temp = ddsbuffer.objects[debugIndex].halfExtents;
             uint numSlices = floatBitsToUint(temp.y);

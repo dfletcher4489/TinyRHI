@@ -17,7 +17,7 @@ out gl_PerVertex {
 layout(set = 0, binding = 0) readonly buffer PMBuffer 
 {
     MeshDetails objects[];
-} perModelBuffer;
+} mdb;
 
 layout(set = 0, binding = 1) readonly buffer InputVertices 
 {
@@ -46,15 +46,15 @@ layout(set = 0, binding = 7) readonly buffer shadowViews
     ShadowMapView views[];
 } sv;
 
-layout(set = 0, binding = 8) readonly buffer GeomDescBuffer
+layout(set = 0, binding = 8) readonly buffer globalGeometryDetailsBuffer
 {
     GeometryDetails details[];
 } geomDetails;
 
-layout(set = 0, binding = 9) readonly buffer GeomInstBuffer
+layout(set = 0, binding = 9) readonly buffer globalGeometryRenderablesBuffer
 {
     GeometryRenderable geomRenderables[];
-} geomRends;
+} grb;
 
 layout(set = 0, binding = 10) readonly buffer GLBuffer 
 {
@@ -90,13 +90,13 @@ void main()
     
     uint meshIndex = rends.renderables[renderableIndex].meshIndex;
 
-    GeometryDetails lGeomDetails = geomDetails.details[geomRends.geomRenderables[geomInstIndex].geomDescIndex];
+    GeometryDetails lGeomDetails = geomDetails.details[grb.geomRenderables[geomInstIndex].geomDescIndex];
 
-    uint comp = GET_MESH_DETAILS_VERTEX_COMPONENTS(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
+    uint comp = GET_MESH_DETAILS_VERTEX_COMPONENTS(mdb.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 
-    uint stride = GET_MESH_DETAILS_VERTEX_STRIDE(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
+    uint stride = GET_MESH_DETAILS_VERTEX_STRIDE(mdb.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 
-    uint offset = (stride * gl_VertexIndex) + perModelBuffer.objects[meshIndex].vertexByteOffset;
+    uint offset = (stride * gl_VertexIndex) + mdb.objects[meshIndex].vertexByteOffset;
 
     vec2 viewBase = 2.0 * vec2(viewSize.xOff, viewSize.yOff) - 1.0;
 

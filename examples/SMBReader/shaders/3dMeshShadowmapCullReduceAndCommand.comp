@@ -38,7 +38,7 @@ layout(set = 0, binding = 8) readonly buffer RENDBuffer
 layout(set = 0, binding = 9) readonly buffer PMBuffer 
 {
     MeshDetails objects[];
-} perModelBuffer;
+} mdb;
 
 shared uint allocIndex;
 shared uint visibleCount[NumTopologies];
@@ -80,7 +80,7 @@ void main()
 
         meshIndex = rends.renderables[lIndex].meshIndex;
 
-        meshTopologyIndex = GET_MESH_DETAILS_MESH_TOPOLOGY(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
+        meshTopologyIndex = GET_MESH_DETAILS_MESH_TOPOLOGY(mdb.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
     }
 
     uint wgVisibleCount = atomicAdd(visibleCount[meshTopologyIndex], (lightMeshCount > 0) ? 1u : 0u);
@@ -113,8 +113,8 @@ void main()
         imageStore(globalSMRenderableCount, int(lIndex), uvec4(uint(lightMeshCount), 0, 0, 0));
     
         cmdBuffer[meshTopologyIndex].commands[writeOutIndex].instanceCount = uint(lightMeshCount);
-        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].firstIndex = perModelBuffer.objects[meshIndex].firstIndex;
-        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].indexCount = perModelBuffer.objects[meshIndex].indexCount;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].firstIndex = mdb.objects[meshIndex].firstIndex;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].indexCount = mdb.objects[meshIndex].indexCount;
         cmdBuffer[meshTopologyIndex].commands[writeOutIndex].firstInstance = 0;
         cmdBuffer[meshTopologyIndex].commands[writeOutIndex].vertexOffset = 0;
     }

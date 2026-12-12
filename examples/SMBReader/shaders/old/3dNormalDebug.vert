@@ -22,7 +22,7 @@ layout(set = 1, binding = 0) uniform sampler samplerLinear;
 layout(set = 2, binding = 0) readonly buffer PMBuffer 
 {
     MeshDetails objects[];
-} perModelBuffer;
+} mdb;
 
 layout(set = 2, binding = 1) readonly buffer InputVertices 
 {
@@ -38,15 +38,15 @@ layout(set = 2, binding = 3) readonly buffer RENDBuffer
     MeshRenderable renderables[];
 } rends;
 
-layout(set = 2, binding = 4) readonly buffer GeomDescBuffer
+layout(set = 2, binding = 4) readonly buffer globalGeometryDetailsBuffer
 {
     GeometryDetails details[];
 } geomDetails;
 
-layout(set = 2, binding = 5) readonly buffer GeomInstBuffer
+layout(set = 2, binding = 5) readonly buffer globalGeometryRenderablesBuffer
 {
     GeometryRenderable geomRenderables[];
-} geomRends;
+} grb;
 
 layout(set = 2, binding = 6) readonly buffer Transforms
 {
@@ -61,15 +61,15 @@ void main() {
     
     uint meshIndex = rends.renderables[renderableIndex].meshIndex;
 
-    GeometryDetails lGeomDetails = geomDetails.details[geomRends.geomRenderables[geomInstIndex].geomDescIndex];
+    GeometryDetails lGeomDetails = geomDetails.details[grb.geomRenderables[geomInstIndex].geomDescIndex];
 
-    MeshDetails modelData = perModelBuffer.objects[meshIndex];
+    MeshDetails modelData = mdb.objects[meshIndex];
 
-    uint comp = GET_MESH_DETAILS_VERTEX_COMPONENTS(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
+    uint comp = GET_MESH_DETAILS_VERTEX_COMPONENTS(mdb.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 
-    uint stride = GET_MESH_DETAILS_VERTEX_STRIDE(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
+    uint stride = GET_MESH_DETAILS_VERTEX_STRIDE(mdb.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 
-    uint vertexByteOffset = perModelBuffer.objects[meshIndex].vertexByteOffset;
+    uint vertexByteOffset = mdb.objects[meshIndex].vertexByteOffset;
 
     uint offset = (stride * uint(gl_VertexIndex/2)) +  vertexByteOffset;
     

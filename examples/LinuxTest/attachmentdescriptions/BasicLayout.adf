@@ -4,9 +4,11 @@
 </AttachmentResource>
 <AttachmentGraph>
 	<Pass>
-		<ColorAttachment resource="0" loadOp="clear" storeOp="store" srcLayout="undefined" dstLayout="present">
-		</ColorAttachment>
-		<DepthAttachment resource="1" loadOp="clear" storeOp="discard" srcLayout="undefined" dstLayout="dsv">
-		</DepthAttachment>
+		<SubPass srcStageAction = "depthWrite" dstStageAction = "depthWrite">
+			<ColorAttachment resource="0" loadOp="clear" storeOp="store" srcLayout="undefined" dstLayout="present">
+			</ColorAttachment>
+			<DepthAttachment resource="1" loadOp="clear" storeOp="discard" srcLayout="undefined" dstLayout="dsv">
+			</DepthAttachment>
+		</SubPass>
 	</Pass>
 </AttachmentGraph>

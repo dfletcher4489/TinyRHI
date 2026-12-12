@@ -21,7 +21,7 @@ layout(set = 0, binding = 0) writeonly buffer Commands
 layout(set = 0, binding = 1) buffer PMBuffer 
 {
     MeshDetails objects[];
-} perModelBuffer;
+} mdb;
 
 layout(set = 0, binding = 2, r32ui) uniform uimageBuffer globalSMRenderableIndices;
 
@@ -36,15 +36,15 @@ layout(set = 0, binding = 4) readonly buffer RENDBuffer
     MeshRenderable renderables[];
 } rends;
 
-layout(set = 0, binding = 5) readonly buffer GeomDescBuffer
+layout(set = 0, binding = 5) readonly buffer globalGeometryDetailsBuffer
 {
     GeometryDetails details[];
 } geomDetails;
 
-layout(set = 0, binding = 6) readonly buffer GeomInstBuffer
+layout(set = 0, binding = 6) readonly buffer globalGeometryRenderablesBuffer
 {
     GeometryRenderable geomRenderables[];
-} geomRends;
+} grb;
 
 layout(set = 1, binding = 0) readonly buffer GLBuffer 
 {
@@ -114,8 +114,8 @@ void main()
     uint meshIndex = rends.renderables[index].meshIndex;
    
     cmdBuffer.commands[visibleIndex].instanceCount = viewableByShadowMap;
-    cmdBuffer.commands[visibleIndex].firstIndex = perModelBuffer.objects[meshIndex].firstIndex;
-    cmdBuffer.commands[visibleIndex].indexCount = perModelBuffer.objects[meshIndex].indexCount;
+    cmdBuffer.commands[visibleIndex].firstIndex = mdb.objects[meshIndex].firstIndex;
+    cmdBuffer.commands[visibleIndex].indexCount = mdb.objects[meshIndex].indexCount;
     cmdBuffer.commands[visibleIndex].firstInstance = 0;
     cmdBuffer.commands[visibleIndex].vertexOffset = 0;
 

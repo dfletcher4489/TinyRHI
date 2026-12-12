@@ -26,7 +26,7 @@ layout(set = 0, binding = 0) uniform GlobalContext
 layout(set = 2, binding = 0) readonly buffer PMBuffer 
 {
     MeshDetails objects[];
-} perModelBuffer;
+} mdb;
 
 layout(set = 2, binding = 1) readonly buffer InputVertices 
 {
@@ -42,17 +42,17 @@ layout(set = 2, binding = 6) readonly buffer RENDBuffer
     MeshRenderable renderables[];
 } rends;
 
-layout(set = 2, binding = 10) readonly buffer GeomDescBuffer
+layout(set = 2, binding = 10) readonly buffer globalGeometryDetailsBuffer
 {
     GeometryDetails details[];
 } geomDetails;
 
-layout(set = 2, binding = 11) readonly buffer GeomInstBuffer
+layout(set = 2, binding = 11) readonly buffer globalGeometryRenderablesBuffer
 {
     GeometryRenderable geomRenderables[];
-} geomRends;
+} grb;
 
-layout(set = 2, binding = 15) readonly buffer TransformsAdjoints
+layout(set = 2, binding = 15) readonly buffer globalMeshTransformAdjoints
 {
     mat4 matrices[];
 } mats[3];
@@ -65,17 +65,17 @@ void main()
     
     uint meshIndex = rends.renderables[renderableIndex].meshIndex;
 
-    GeometryDetails lGeomDetails = geomDetails.details[geomRends.geomRenderables[geomInstIndex].geomDescIndex];
+    GeometryDetails lGeomDetails = geomDetails.details[grb.geomRenderables[geomInstIndex].geomDescIndex];
 
     mat3 normalMatrix = mat3(mats[1].matrices[renderableIndex]);
     
     mat4 worldMatrix = mats[2].matrices[geomInstIndex] * mats[0].matrices[renderableIndex]; 
 
-    uint comp = GET_MESH_DETAILS_VERTEX_COMPONENTS(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
+    uint comp = GET_MESH_DETAILS_VERTEX_COMPONENTS(mdb.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 
-    uint stride = GET_MESH_DETAILS_VERTEX_STRIDE(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
+    uint stride = GET_MESH_DETAILS_VERTEX_STRIDE(mdb.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 
-    uint offset = (stride * gl_VertexIndex) + perModelBuffer.objects[meshIndex].vertexByteOffset;
+    uint offset = (stride * gl_VertexIndex) + mdb.objects[meshIndex].vertexByteOffset;
 
     normal = vec3(0.0);
     outColor = vec4(1.0);

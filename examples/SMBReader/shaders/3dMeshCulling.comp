@@ -15,22 +15,22 @@ struct UniformGrid
     uint indirectDrawCount;
 };
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     UniformGrid grid;    
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) writeonly buffer Commands
+layout(set = 0, binding = 0) writeonly buffer globalCommandsBuffer
 {
 	IndexedIndirectCommand commands[];
 } cmdBuffer[NumTopologies];
 
-layout(set = 0, binding = 1) buffer PMBuffer 
+layout(set = 0, binding = 1) buffer globalMeshDetailsBuffer 
 {
     MeshDetails objects[];
-} perModelBuffer;
+} mdb;
 
-layout(set = 0, binding = 2) uniform CameraData 
+layout(set = 0, binding = 2) uniform globalCameraData 
 {
      mat4 view;
      mat4 proj;
@@ -40,31 +40,31 @@ layout(set = 0, binding = 2) uniform CameraData
 
 layout(set = 0, binding = 3, r32ui) uniform uimageBuffer globalRenderableIndices[NumTopologies];
 
-layout(set = 0, binding = 4) writeonly buffer commandCounts
+layout(set = 0, binding = 4) writeonly buffer globalCommandCounts
 {
     uint visibleCount;
     uint invisibleCount;
 } cCounts[NumTopologies];
 
-layout(set = 0, binding = 5) buffer RENDBuffer
+layout(set = 0, binding = 5) buffer globalMeshRenderableBuffer
 {
     MeshRenderable renderables[];
-} rends;
+} mrb;
 
-layout(set = 0, binding = 6) readonly buffer GeomDescBuffer
+layout(set = 0, binding = 6) readonly buffer globalGeometryDetailsBuffer
 {
     GeometryDetails details[];
-} geomDetails;
+} gdb;
 
-layout(set = 0, binding = 7) readonly buffer GeomInstBuffer
+layout(set = 0, binding = 7) readonly buffer globalGeometryRenderablesBuffer
 {
     GeometryRenderable geomRenderables[];
-} geomRends;
+} grb;
 
-layout(set = 0, binding = 8) buffer TransformsAdjoints
+layout(set = 0, binding = 8) buffer globalMeshGeometryTransformsAdjoints
 {
     mat4 matrices[];
-} mats[3];
+} mgta[3];
 
 bool CheckAllPlanesAgainstAABB(AxisBox inputAABB, mat4 worldMatrix)
 {
@@ -197,7 +197,7 @@ void main()
 
     barrier();
 
-    uint maxCount = gs.grid.indirectDrawCount;
+    uint maxCount = gcc.grid.indirectDrawCount;
 
     uint visible = 2, meshDetailsIndex = 0;
 
@@ -205,19 +205,19 @@ void main()
 
     if (index < maxCount)  
     {
-        uint geomRenderableIndex = rends.renderables[index].geomInstIndex;
+        uint geomRenderableIndex = mrb.renderables[index].geomInstIndex;
 
-        meshDetailsIndex = rends.renderables[index].meshIndex;
+        meshDetailsIndex = mrb.renderables[index].meshIndex;
 
-        meshTopologyIndex = GET_MESH_DETAILS_MESH_TOPOLOGY(perModelBuffer.objects[meshDetailsIndex].vertexComponentsVertexStrideMeshTopologyType);
+        meshTopologyIndex = GET_MESH_DETAILS_MESH_TOPOLOGY(mdb.objects[meshDetailsIndex].vertexComponentsVertexStrideMeshTopologyType);
 
-        GeometryDetails lGeomDetails = geomDetails.details[geomRends.geomRenderables[geomRenderableIndex].geomDescIndex];
+        GeometryDetails lGeomDetails = gdb.details[grb.geomRenderables[geomRenderableIndex].geomDescIndex];
 
-        mat4 worldM = mats[2].matrices[geomRenderableIndex] * mats[0].matrices[index];
+        mat4 worldM = mgta[2].matrices[geomRenderableIndex] * mgta[0].matrices[index];
 
-        vec4 sphere = perModelBuffer.objects[meshDetailsIndex].sphere;
+        vec4 sphere = mdb.objects[meshDetailsIndex].sphere;
 
-        mats[1].matrices[index] = mat4(AdjointMatrix(worldM));
+        mgta[1].matrices[index] = mat4(AdjointMatrix(worldM));
 
         visible = uint(CheckAllPlanesAgainstAABB(lGeomDetails.minMaxBox, worldM));
     }
@@ -244,9 +244,9 @@ void main()
    
         imageStore(globalRenderableIndices[meshTopologyIndex], int(writeOutIndex), uvec4(index, 0, 0, 0));
 
-        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].instanceCount = rends.renderables[index].instanceCount;
-        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].firstIndex = perModelBuffer.objects[meshDetailsIndex].firstIndex;
-        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].indexCount = perModelBuffer.objects[meshDetailsIndex].indexCount;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].instanceCount = mrb.renderables[index].instanceCount;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].firstIndex = mdb.objects[meshDetailsIndex].firstIndex;
+        cmdBuffer[meshTopologyIndex].commands[writeOutIndex].indexCount = mdb.objects[meshDetailsIndex].indexCount;
         cmdBuffer[meshTopologyIndex].commands[writeOutIndex].firstInstance = 0;
         cmdBuffer[meshTopologyIndex].commands[writeOutIndex].vertexOffset = 0;
     }

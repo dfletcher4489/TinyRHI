@@ -88,7 +88,7 @@ layout(set = 2, binding = 12) uniform usamplerBuffer globalLightOffsets;
 layout(set = 2, binding = 13) uniform usamplerBuffer globalLightCounts;
 layout(set = 2, binding = 14) uniform usamplerBuffer globalLightAllocations;
 
-layout(set = 2, binding = 15) readonly buffer TransformsAdjoints
+layout(set = 2, binding = 15) readonly buffer globalMeshTransformAdjoints
 {
     mat4 matrices[];
 } globalMats[3];

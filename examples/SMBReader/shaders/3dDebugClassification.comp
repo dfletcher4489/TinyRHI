@@ -5,15 +5,15 @@
 #include "include/Math.iglsl"
 #include "include/Mesh.iglsl"
 
-layout(push_constant) uniform GlobalContext {
+layout(push_constant) uniform globalConstantContext {
     uint indirectDrawCount;
-} gs;
+} gcc;
 
 layout(set = 0, binding = 0) uniform usamplerBuffer globalDebugTypes;
 layout(set = 0, binding = 1, r32ui) uniform uimageBuffer globalDebugTypeIndicesBox;
 layout(set = 0, binding = 2, r32ui) uniform uimageBuffer globalDebugTypeIndicesSphere;
 
-layout(set = 0, binding = 3) buffer typeCounts 
+layout(set = 0, binding = 3) buffer globalTypeCounts 
 {
     uint boxCount;
     uint sphereCount;
@@ -35,7 +35,7 @@ void main()
 
 	uint index = (gl_WorkGroupID.x * gl_WorkGroupSize.x) + gl_LocalInvocationID.x;
 
-    if (index >= gs.indirectDrawCount)
+    if (index >= gcc.indirectDrawCount)
     {
         return;
     }

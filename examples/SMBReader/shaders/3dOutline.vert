@@ -52,6 +52,11 @@ layout(set = 2, binding = 5) readonly buffer GeomInstBuffer
     GeometryRenderable geomRenderables[];
 } geomRends;
 
+layout(set = 2, binding = 6) readonly buffer Transforms
+{
+    mat4 matrices[];
+} mats[2];
+
 void main() 
 {
     uint renderableIndex = uint(texelFetch(globalRenderableIndices, gl_DrawID).r);
@@ -70,7 +75,7 @@ void main()
 
     outColor = outline.color;
 
-    mat4 meshWorld = geomRends.geomRenderables[geomInstIndex].transform * rends.renderables[renderableIndex].transform;
+    mat4 meshWorld = mats[1].matrices[geomInstIndex] * mats[0].matrices[renderableIndex];
     meshWorld[0] *= outline.uniScale;
     meshWorld[1] *= outline.uniScale;
     meshWorld[2] *= outline.uniScale;

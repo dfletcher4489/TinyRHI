@@ -47,11 +47,16 @@ layout(set = 1, binding = 2) readonly buffer shadowViews
     ShadowMapView views[];
 } sv;
 
-layout(set = 1, binding = 3) uniform samplerShadow shadowSampler;
+layout(set = 1, binding = 3) readonly buffer TextureRange 
+{
+    uint indices[];
+} texRange;
 
-layout(set = 1, binding = 4) uniform texture2D DepthTextures[3];
+layout(set = 1, binding = 4) uniform samplerShadow shadowSampler;
 
-layout(set = 1, binding = 5) uniform texture2D Textures[];
+layout(set = 1, binding = 5) uniform texture2D DepthTextures[3];
+
+layout(set = 1, binding = 6) uniform texture2D Textures[];
 
 layout(set = 2, binding = 3) readonly buffer GLBuffer 
 {
@@ -82,6 +87,11 @@ layout(set = 2, binding = 9) uniform usamplerBuffer globalBlendIndices;
 layout(set = 2, binding = 12) uniform usamplerBuffer globalLightOffsets;
 layout(set = 2, binding = 13) uniform usamplerBuffer globalLightCounts;
 layout(set = 2, binding = 14) uniform usamplerBuffer globalLightAllocations;
+
+layout(set = 2, binding = 15) readonly buffer TransformsAdjoints
+{
+    mat4 matrices[];
+} globalMats[3];
 
 uint GetPointCubeFace(vec3 v) {
     vec3 vAbs = abs(v);
@@ -321,7 +331,7 @@ void main()
 
     uint materialCount = GET_MESH_RENDERABLE_MATERIAL_COUNT(materialStartBlendLayerStartMaterialCount);
 
-    mat3 normalMatrix = mat3(rends.renderables[renderableIndex].adjointMatrix);
+    mat3 normalMatrix = mat3(globalMats[1].matrices[renderableIndex]);
 
     uint textureIndex = 0;
 
@@ -348,16 +358,22 @@ void main()
         colorData.emissive = mat.emissive.xyz;
         colorData.shininess = mat.specular.w;
 
-        uint materialFlags = mat.textureHandles.w;
+        uint packedMaterialFlagsTextureCountAndStart = floatBitsToUint(mat.albedoColor.w);
+
+        uint textureStart = GET_MATERIAL_TEXTURE_OFFSET(packedMaterialFlagsTextureCountAndStart);
+
+        uint materialFlags = GET_MATERIAL_FLAGS(packedMaterialFlagsTextureCountAndStart);
+
+        uint textureCount = 0; //GET_MATERIAL_TEXTURE_COUNT(packedMaterialFlagsTextureCountAndStart);
         
         if ((materialFlags & ALBEDOMAPPED) == ALBEDOMAPPED)
         {
-           colorData.diffuse *= texture(sampler2D(Textures[mat.textureHandles.x], samplerLinear), texCoords[textureIndex++]).rgb;
+           colorData.diffuse *= texture(sampler2D(Textures[textureStart + (textureCount++)], samplerLinear), texCoords[textureIndex++]).rgb;
         }
     
         if ((materialFlags & WORLDNORMALMAPPED) == WORLDNORMALMAPPED)
         {
-            vec3 normal = texture(sampler2D(Textures[mat.textureHandles.y], samplerLinear), texCoords[textureIndex++]).rgb;
+            vec3 normal = texture(sampler2D(Textures[textureStart + (textureCount++)], samplerLinear), texCoords[textureIndex++]).rgb;
 
             colorData.normal = normalMatrix * (2.0 * normal.xyz - 1.0);
 
@@ -379,7 +395,7 @@ void main()
 
             mat3 TBN = mat3(T, B, N);
 
-            vec3 normal = texture(sampler2D(Textures[mat.textureHandles.y], samplerLinear), texCoords[textureIndex++]).rgb;
+            vec3 normal = texture(sampler2D(Textures[textureStart + (textureCount++)], samplerLinear), texCoords[textureIndex++]).rgb;
 
             colorData.normal = TBN * (2.0 * normal.xyz - 1.0);
 

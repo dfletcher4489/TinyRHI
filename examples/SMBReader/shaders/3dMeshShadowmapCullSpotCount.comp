@@ -41,6 +41,11 @@ layout(set = 0, binding = 9) readonly buffer GLBuffer
 layout(set = 0, binding = 10, r32ui) uniform uimageBuffer globalMeshSpotCount;
 layout(set = 0, binding = 11) uniform usamplerBuffer globalGridIndices;
 
+layout(set = 0, binding = 12) readonly buffer Transforms
+{
+    mat4 matrices[];
+} mats[2];
+
 shared uint perMeshSpotCount[32];
 
 layout (local_size_x = 32, local_size_y = 32, local_size_z = 1) in;
@@ -81,7 +86,7 @@ void main()
 
             vec4 sphere = perModelBuffer.objects[meshIndex].sphere;
 
-            mat4 worldM = geomRends.geomRenderables[geomInstIndex].transform * rends.renderables[globalMeshIndex].transform;
+            mat4 worldM = mats[1].matrices[geomInstIndex] * mats[0].matrices[globalMeshIndex];
 
             float r = sphere.w;
 

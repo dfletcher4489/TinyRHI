@@ -16,6 +16,8 @@
 		</ShaderResourceItem>
 		<ShaderResourceItem type="storage" used="f" rw="read">
 		</ShaderResourceItem>
+		<ShaderResourceItem type="storage" used="f" rw="read">
+		</ShaderResourceItem>
 		<ShaderResourceItem type="sampler" used="f" count="1">
 		</ShaderResourceItem>
 		<ShaderResourceItem type="image2D" used="f" count="3">
@@ -57,6 +59,8 @@
 		<ShaderResourceItem type="bufferView" used="f" rw="read">
 		</ShaderResourceItem>
 		<ShaderResourceItem type="bufferView" used="f" rw="read">
+		</ShaderResourceItem>
+		<ShaderResourceItem type="storage" used="vf" rw="read" count="3">
 		</ShaderResourceItem>
 	</ShaderResourceSet>
 </ShaderGraph>

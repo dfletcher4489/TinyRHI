@@ -61,6 +61,11 @@ layout(set = 0, binding = 7) readonly buffer GeomInstBuffer
     GeometryRenderable geomRenderables[];
 } geomRends;
 
+layout(set = 0, binding = 8) buffer TransformsAdjoints
+{
+    mat4 matrices[];
+} mats[3];
+
 bool CheckAllPlanesAgainstAABB(AxisBox inputAABB, mat4 worldMatrix)
 {
     AxisBox outAABBTransform = TransformAABBArvo(worldMatrix, inputAABB);
@@ -208,11 +213,11 @@ void main()
 
         GeometryDetails lGeomDetails = geomDetails.details[geomRends.geomRenderables[geomRenderableIndex].geomDescIndex];
 
-        mat4 worldM = geomRends.geomRenderables[geomRenderableIndex].transform * rends.renderables[index].transform;
+        mat4 worldM = mats[2].matrices[geomRenderableIndex] * mats[0].matrices[index];
 
         vec4 sphere = perModelBuffer.objects[meshDetailsIndex].sphere;
 
-        rends.renderables[index].adjointMatrix = mat4(AdjointMatrix(worldM));
+        mats[1].matrices[index] = mat4(AdjointMatrix(worldM));
 
         visible = uint(CheckAllPlanesAgainstAABB(lGeomDetails.minMaxBox, worldM));
     }

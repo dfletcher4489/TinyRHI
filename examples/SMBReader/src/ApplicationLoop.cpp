@@ -407,6 +407,12 @@ static AllocationInstanceIndex globalBufferLocation;
 static ShaderResourceSetHandle globalBufferDescriptor;
 static ShaderResourceSetHandle globalTexturesDescriptor;
 
+// unused in current form
+static const int globalTextureRangeSize = 4 * KiB;
+static int globalTextureRangeMaxCount = globalTextureRangeSize / sizeof(uint32_t);
+static AllocationInstanceIndex globalTextureRangeAlloc;
+static std::atomic<int> textureRangeAllocator = 0;
+
 static AllocationInstanceIndex globalMeshLocation;
 static const int globalMeshSize = 24 * KiB;
 
@@ -449,6 +455,13 @@ static const int globalDebugStructMaxCount = globalDebugStructAllocSize / sizeof
 static const int globalMeshCountMax = globalMeshSize / sizeof(MeshDetails);
 static const int globalGeometryDescriptionsCountMax = globalGeometryDescriptionsSize / sizeof(GeometryDetails);
 static const int globalGeometryRenderableCountMax = globalGeometryRenderableSize / sizeof(GeometryRenderable);
+
+static AllocationInstanceIndex globalMeshRenderableTransforms{};
+static AllocationInstanceIndex globalMeshRenderableAdjoints{};
+static AllocationInstanceIndex globalGeometryRenderableTransforms{};
+
+static const int globalMeshRenderableTransformsAdjointSize = globalRenderableMax * sizeof(Matrix4f);
+static const int globalGeometryRenderableTransformsSize = globalGeometryRenderableCountMax * sizeof(Matrix4f);
 
 static bool showJoints = false;
 
@@ -1081,7 +1094,7 @@ void ApplicationLoop::Execute()
 		samplerUpdate.resourceDstBegin = 0;
 		samplerUpdate.resourceHandles = &mainShadowMapSampler;
 
-		GlobalRenderer::gRenderInstance.UpdateShaderResourceArray(globalTexturesDescriptor, 3, ShaderResourceType::SAMPLERSTATE, &samplerUpdate);
+		GlobalRenderer::gRenderInstance.UpdateShaderResourceArray(globalTexturesDescriptor, 4, ShaderResourceType::SAMPLERSTATE, &samplerUpdate);
 
 		bool checkCursor = false;
 
@@ -2810,7 +2823,7 @@ void ProcessSMBFile(SMBFile *file, int arenaIndex)
 			update.resourceDstBegin = globalTextureStartIndex;
 			update.resourceHandles = texViews;
 
-			GlobalRenderer::gRenderInstance.UpdateShaderResourceArray(globalTexturesDescriptor, 5, ShaderResourceType::IMAGE2D, &update);
+			GlobalRenderer::gRenderInstance.UpdateShaderResourceArray(globalTexturesDescriptor, 6, ShaderResourceType::IMAGE2D, &update);
 		}
 
 		SMBGeometricalObject(geoDef, file, globalTextureStartIndex, arenaIndex);
@@ -3059,6 +3072,9 @@ int CreateGenericMeshCommandBuffers(int count)
 	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalRenderableLocation, 0, 1, 5);
 	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalGeometryDescriptionsLocation, 0, 1, 6);
 	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalGeometryRenderableLocation, 0, 1, 7);
+	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalMeshRenderableTransforms, 0, 1, 8);
+	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalMeshRenderableAdjoints, 1, 1, 8);
+	indirectCullBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalGeometryRenderableTransforms, 2, 1, 8);
 
 	indirectCullBuilder.UploadConstant(&genericMeshRSContext, &mainGrid, 0);
 	indirectCullBuilder.UploadConstant(&genericMeshRSContext, &mainIndirectDrawData.commandBufferCount, 1);
@@ -3082,6 +3098,9 @@ int CreateGenericMeshCommandBuffers(int count)
 	indirectDrawBuilder.BindBufferView(&genericMeshRSContext, &lightPartition.gridOffsetsAlloc, 0, 1, 12);
 	indirectDrawBuilder.BindBufferView(&genericMeshRSContext, &lightPartition.gridCountsAlloc, 0, 1, 13);
 	indirectDrawBuilder.BindBufferView(&genericMeshRSContext, &lightPartition.worldSpaceDivisionAlloc, 0, 1, 14);
+	indirectDrawBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalMeshRenderableTransforms, 0, 1, 15);
+	indirectDrawBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalMeshRenderableAdjoints, 1, 1, 15);
+	indirectDrawBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalGeometryRenderableTransforms, 2, 1, 15);
 
 	std::array<ShaderResourceSetHandle, 3> indirectDrawDescriptors = {
 		globalBufferDescriptor,
@@ -3091,7 +3110,7 @@ int CreateGenericMeshCommandBuffers(int count)
 
 	int viewIndex = GlobalRenderer::gRenderInstance.CreateAttachmentImageView(MSAAShadowMapping, 1, 0, 1, 0, 1, DEPTH_IMAGE_ASPECT, ImageLayout::SHADERREADABLE);
 
-	GlobalRenderer::gRenderInstance.UploadFrameAttachmentResource(MSAAShadowMapping, 1, viewIndex, globalTexturesDescriptor, 4, 0);
+	GlobalRenderer::gRenderInstance.UploadFrameAttachmentResource(MSAAShadowMapping, 1, viewIndex, globalTexturesDescriptor, 5, 0);
 
 	indirectDrawBuilder.UploadConstant(&genericMeshRSContext, &mainGrid, 0);
 	indirectDrawBuilder.UploadConstant(&genericMeshRSContext, &GlobalRenderer::gRenderInstance.GetDeviceHandle(mainLogicalDevice)->container.currentFrame, 1);
@@ -3168,6 +3187,9 @@ int CreateGenericMeshCommandBuffers(int count)
 	indirectDrawBuilder.BindBufferView(&genericMeshTriListRSontext, &lightPartition.gridOffsetsAlloc, 0, 1, 12);
 	indirectDrawBuilder.BindBufferView(&genericMeshTriListRSontext, &lightPartition.gridCountsAlloc, 0, 1, 13);
 	indirectDrawBuilder.BindBufferView(&genericMeshTriListRSontext, &lightPartition.worldSpaceDivisionAlloc, 0, 1, 14);
+	indirectDrawBuilder.BindBufferToShaderResource(&genericMeshTriListRSontext, &globalMeshRenderableTransforms, 0, 1, 15);
+	indirectDrawBuilder.BindBufferToShaderResource(&genericMeshTriListRSontext, &globalMeshRenderableAdjoints, 1, 1, 15);
+	indirectDrawBuilder.BindBufferToShaderResource(&genericMeshRSContext, &globalGeometryRenderableTransforms, 2, 1, 15);
 
 	std::array<ShaderResourceSetHandle, 3> indirectDrawDescriptors2 = {
 		globalBufferDescriptor,
@@ -3401,6 +3423,8 @@ int CreateMeshWorldAssignment(int count)
 	worldSpaceDivisionBuilder.BindBufferToShaderResource(&genericMeshWorldRSContext, &globalRenderableLocation, 0, 1, 2);
 	worldSpaceDivisionBuilder.BindBufferToShaderResource(&genericMeshWorldRSContext, &globalGeometryDescriptionsLocation, 0, 1, 3);
 	worldSpaceDivisionBuilder.BindBufferToShaderResource(&genericMeshWorldRSContext, &globalGeometryRenderableLocation, 0, 1, 4);
+	worldSpaceDivisionBuilder.BindBufferToShaderResource(&genericMeshWorldRSContext, &globalMeshRenderableTransforms, 0, 1, 5);
+	worldSpaceDivisionBuilder.BindBufferToShaderResource(&genericMeshWorldRSContext, &globalGeometryRenderableTransforms, 1, 1, 5);
 	worldSpaceDivisionBuilder.UploadConstant(&genericMeshWorldRSContext, &mainGrid, 0);
 	worldSpaceDivisionBuilder.UploadConstant(&genericMeshWorldRSContext, &mainIndirectDrawData.commandBufferCount, 1);
 
@@ -3440,6 +3464,8 @@ int CreateMeshWorldAssignment(int count)
 	postWorldSpaceDivisionBuilder.BindBufferToShaderResource(&genericMeshWorldRSContext, &globalRenderableLocation, 0, 1, 3);
 	postWorldSpaceDivisionBuilder.BindBufferToShaderResource(&genericMeshWorldRSContext, &globalGeometryDescriptionsLocation, 0, 1, 4);
 	postWorldSpaceDivisionBuilder.BindBufferToShaderResource(&genericMeshWorldRSContext, &globalGeometryRenderableLocation, 0, 1, 5);
+	postWorldSpaceDivisionBuilder.BindBufferToShaderResource(&genericMeshWorldRSContext, &globalMeshRenderableTransforms, 0, 1, 6);
+	postWorldSpaceDivisionBuilder.BindBufferToShaderResource(&genericMeshWorldRSContext, &globalGeometryRenderableTransforms, 1, 1, 6);
 	postWorldSpaceDivisionBuilder.UploadConstant(&genericMeshWorldRSContext, &mainGrid, 0);
 	postWorldSpaceDivisionBuilder.UploadConstant(&genericMeshWorldRSContext, &mainIndirectDrawData.commandBufferCount, 1);
 
@@ -3564,6 +3590,8 @@ int CreateLightsAndShadowMapManager(
 		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalGeometryRenderableLocation, 0, 1, 9);
 		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalLightBuffer, 0, 1, 10);
 		builder.BindBufferView(&genericMainShadowMapRSContext, &globalLightTypesBuffer, 0, 1, 11);
+		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalMeshRenderableTransforms, 0, 1, 12);
+		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalGeometryRenderableTransforms, 1, 1, 12);
 
 		if (genericMainShadowMapRSContext.contextFailed)
 		{
@@ -3615,6 +3643,8 @@ int CreateLightsAndShadowMapManager(
 		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalGeometryRenderableLocation, 0, 1, 9);
 		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalLightBuffer, 0, 1, 10);
 		builder.BindBufferView(&genericMainShadowMapRSContext, &globalLightTypesBuffer, 0, 1, 11);
+		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalMeshRenderableTransforms, 0, 1, 12);
+		builder.BindBufferToShaderResource(&genericMainShadowMapRSContext, &globalGeometryRenderableTransforms, 1, 1, 12);
 
 		if (genericMainShadowMapRSContext.contextFailed)
 		{
@@ -4028,6 +4058,9 @@ int CreateLightsAndShadowMapManager(
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapCullPointLightCount, 0, 1, 10);
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapCullGridIdentifiers, 0, 1, 11);
 
+		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &globalMeshRenderableTransforms, 0, 1, 12);
+		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &globalGeometryRenderableTransforms, 1, 1, 12);
+
 
 		builder.UploadConstant(&genericLightWorldRSContext, &mainIndirectDrawData.commandBufferCount, 0);
 		builder.UploadConstant(&genericLightWorldRSContext, &globalLightCount, 1);
@@ -4079,6 +4112,8 @@ int CreateLightsAndShadowMapManager(
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapAssignmentsAlloc, 0, 1, 11);
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapCullMeshWriteOffsets, 0, 1, 12);
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapCullGridIdentifiers, 0, 1, 13);
+		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &globalMeshRenderableTransforms, 0, 1, 14);
+		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &globalGeometryRenderableTransforms, 1, 1, 14);
 
 		builder.UploadConstant(&genericLightWorldRSContext, &mainIndirectDrawData.commandBufferCount, 0);
 		builder.UploadConstant(&genericLightWorldRSContext, &globalLightCount, 1);
@@ -4128,6 +4163,8 @@ int CreateLightsAndShadowMapManager(
 
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapCullSpotLightCount, 0, 1, 10);
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapCullGridIdentifiers, 0, 1, 11);
+		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &globalMeshRenderableTransforms, 0, 1, 12);
+		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &globalGeometryRenderableTransforms, 1, 1, 12);
 
 		builder.UploadConstant(&genericLightWorldRSContext, &mainIndirectDrawData.commandBufferCount, 0);
 		builder.UploadConstant(&genericLightWorldRSContext, &globalLightCount, 1);
@@ -4179,6 +4216,8 @@ int CreateLightsAndShadowMapManager(
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapAssignmentsAlloc, 0, 1, 11);
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapCullMeshWriteOffsets, 0, 1, 12);
 		builder.BindBufferView(&genericLightWorldRSContext, &mainShadowMapManager.shadowMapCullGridIdentifiers, 0, 1, 13);
+		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &globalMeshRenderableTransforms, 0, 1, 14);
+		builder.BindBufferToShaderResource(&genericLightWorldRSContext, &globalGeometryRenderableTransforms, 1, 1, 14);
 
 		builder.UploadConstant(&genericLightWorldRSContext, &mainIndirectDrawData.commandBufferCount, 0);
 		builder.UploadConstant(&genericLightWorldRSContext, &globalLightCount, 1);
@@ -4422,7 +4461,7 @@ void RecreateFrameGraphAttachments(uint32_t width, uint32_t height)
 
 	viewIndex = GlobalRenderer::gRenderInstance.CreateAttachmentImageView(MSAAShadowMapping, 1, 0, 1, 0, 1, DEPTH_IMAGE_ASPECT, ImageLayout::SHADERREADABLE);
 
-	GlobalRenderer::gRenderInstance.UploadFrameAttachmentResource(MSAAShadowMapping, 1, viewIndex, globalTexturesDescriptor, 4, 0);
+	GlobalRenderer::gRenderInstance.UploadFrameAttachmentResource(MSAAShadowMapping, 1, viewIndex, globalTexturesDescriptor, 5, 0);
 		
 	GlobalRenderer::gRenderInstance.ResetCommandList(mainCommandStreamIndex);
 	GlobalRenderer::gRenderInstance.AddComputeCommandQueue(mainCommandStreamIndex, mainComputeQueueIndex);
@@ -4973,7 +5012,13 @@ int ApplicationLoop::InitializeRuntime()
 	globalBufferLocation = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, (sizeof(Matrix4f) * 3) + sizeof(Frustum), 1, alignof(Matrix4f), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::UNIFORM_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
 	globalIndexBuffer = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, globalIndexBufferSize, 1, 16, AllocationType::STATIC, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::NO_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
 	globalVertexBuffer = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, globalVertexBufferSize, 1, 16, AllocationType::STATIC, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
-	
+	globalTextureRangeAlloc = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, sizeof(uint32_t), globalTextureRangeMaxCount, alignof(uint32_t), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::UNIFORM_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
+
+	globalMeshRenderableTransforms = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, globalMeshRenderableTransformsAdjointSize, 1, alignof(Matrix4f), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
+	globalMeshRenderableAdjoints = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainDeviceBuffer, globalMeshRenderableTransformsAdjointSize, 1, alignof(Matrix4f), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainDeviceAllocator);
+	globalGeometryRenderableTransforms = GlobalRenderer::gRenderInstance.GetAllocFromBuffer(mainHostBuffer, globalGeometryRenderableTransformsSize, 1, alignof(Matrix4f), AllocationType::PERFRAME, ComponentFormatType::NO_BUFFER_FORMAT, BufferAlignmentType::STORAGE_BUFFER_ALIGNMENT, -1, &mainHostAllocator);
+
+
 	ShaderResourceSetBuilder globalBufferDescriptorB = GlobalRenderer::gRenderInstance.AllocateShaderResourceSet(mainDescriptorManagerIndex, shaderGraphHandles[GENERIC], 0, MAX_FRAMES_IN_FLIGHT);
 	ShaderResourceSetBuilder globalTexturesDescriptorB = GlobalRenderer::gRenderInstance.AllocateShaderResourceSet(mainDescriptorManagerIndex, shaderGraphHandles[GENERIC], 1, MAX_FRAMES_IN_FLIGHT);
 
@@ -5005,7 +5050,9 @@ int ApplicationLoop::InitializeRuntime()
 
 	globalBufferDescriptorB.BindBufferToShaderResource(&globalDescriptorBuilder, &globalBufferLocation, 0, 1, 0);
 
-	globalTexturesDescriptorB.SetVariableArrayCount(&globalDescriptorBuilder, 5, 512);
+	globalTexturesDescriptorB.BindBufferToShaderResource(&globalDescriptorBuilder, &globalTextureRangeAlloc, 0, 1, 3);
+
+	globalTexturesDescriptorB.SetVariableArrayCount(&globalDescriptorBuilder, 6, 512);
 
 	if (globalDescriptorBuilder.contextFailed)
 	{
@@ -5217,9 +5264,10 @@ int CreateRenderable(int meshCPURenderableIndex, int meshGPURenderableIndex, con
 	PACK_MESH_RENDERABLE_BLEND_LAYERS_START(renderable.meshMaterialStartBlendLayerStartMaterialCount, blendStart);
 
 	renderable.geomInstIndex = geomIndex;
-	renderable.transform = mat;
 
 	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&renderable, globalRenderableLocation, sizeof(MeshRenderable), sizeof(MeshRenderable) * meshGPURenderableIndex, TransferType::CACHED);
+
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory((void*)&mat, globalMeshRenderableTransforms, sizeof(Matrix4f), sizeof(Matrix4f) * meshGPURenderableIndex, TransferType::CACHED);
 
 	return 0;
 }
@@ -5234,16 +5282,15 @@ int CreateMaterial(
 {	
 	Material material{};
 
-	uint32_t* ptr = material.textureHandles.comp;
-
 	material.albedoColor = color;
 
-	for (int i = 0; i < textureCount; i++)
-	{
-		ptr[i] = texturesIDs + i;
-	}
+	uint32_t packedMaterialFlagsTextureCountAndStart = 0;
 
-	material.textureHandles.w = flags;
+	PACK_MATERIAL_FLAGS(packedMaterialFlagsTextureCountAndStart, flags);
+	PACK_MATERIAL_TEXTURE_COUNT(packedMaterialFlagsTextureCountAndStart, textureCount);
+	PACK_MATERIAL_TEXTURE_OFFSET(packedMaterialFlagsTextureCountAndStart, texturesIDs);
+
+	material.albedoColor.w = std::bit_cast<float, uint32_t>(packedMaterialFlagsTextureCountAndStart);
 
 	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&material, globalMaterialsLocation, sizeof(Material), sizeof(Material) * gpuMaterialID, TransferType::CACHED);
 
@@ -5263,19 +5310,18 @@ int CreateMaterial(
 {
 	Material material{};
 
-	uint32_t* ptr = material.textureHandles.comp;
-
 	material.albedoColor = diffuseColor;
 	material.emissive = emissiveColor;
 	material.specular = specularColor;
 	material.specular.w = shininess;
 
-	for (int i = 0; i < textureCount; i++)
-	{
-		ptr[i] = texturesIDs + i;
-	}
+	uint32_t packedMaterialFlagsTextureCountAndStart = 0;
 
-	material.textureHandles.w = flags;
+	PACK_MATERIAL_FLAGS(packedMaterialFlagsTextureCountAndStart, flags);
+	PACK_MATERIAL_TEXTURE_COUNT(packedMaterialFlagsTextureCountAndStart, textureCount);
+	PACK_MATERIAL_TEXTURE_OFFSET(packedMaterialFlagsTextureCountAndStart, texturesIDs);
+
+	material.albedoColor.w = std::bit_cast<float, uint32_t>(packedMaterialFlagsTextureCountAndStart);
 
 	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&material, globalMaterialsLocation, sizeof(Material), sizeof(Material) * gpuMaterialID, TransferType::CACHED);
 
@@ -5373,11 +5419,11 @@ void SetPositionOfGeometry(int geomIndex, const Vector3f& pos)
 
 	int geomRenderable = geom->geomIndex;
 
-	Matrix4f transform = Identity4f();;
+	Matrix4f transform = Identity4f();
 
 	transform.axes.translate = Vector4f(pos.x, pos.y, pos.z, 1.0f);
 
-	rendInst.UpdateDriverMemory(&transform, globalGeometryRenderableLocation, sizeof(Matrix4f), (sizeof(MeshRenderable) * geomRenderable) + 16, TransferType::CACHED);
+	rendInst.UpdateDriverMemory(&transform, globalGeometryRenderableTransforms, sizeof(Matrix4f), sizeof(Matrix4f) * geomRenderable, TransferType::CACHED);
 }
 
 bool ExecuteCommands(const StringView& command, int wordCount)
@@ -5440,9 +5486,10 @@ int CreateGPUGeometryRenderable(int geomGPURenderableIndex, const Matrix4f& matr
 	renderable.geomDescIndex = geomDesc;
 	renderable.renderableStart = renderableStart;
 	renderable.renderableCount = renderableCount;
-	renderable.transform = matrix;
 
 	rendInst.UpdateDriverMemory(&renderable, globalGeometryRenderableLocation, sizeof(GeometryRenderable), sizeof(GeometryRenderable) * geomGPURenderableIndex, TransferType::CACHED);
+
+	rendInst.UpdateDriverMemory((void*)&matrix, globalGeometryRenderableTransforms, sizeof(Matrix4f), sizeof(Matrix4f) * geomGPURenderableIndex, TransferType::CACHED);
 
 	return 0;
 }
@@ -6038,7 +6085,7 @@ int Read2DImage(StringView* name, int mipCounts, TextureIOType ioType)
 		update.resourceDstBegin = textureStart;
 		update.resourceHandles = &arrayUpdateStruct;
 
-		GlobalRenderer::gRenderInstance.UpdateShaderResourceArray(globalTexturesDescriptor, 5, ShaderResourceType::IMAGE2D, &update);
+		GlobalRenderer::gRenderInstance.UpdateShaderResourceArray(globalTexturesDescriptor, 6, ShaderResourceType::IMAGE2D, &update);
 	}
 	else
 	{
@@ -6136,7 +6183,7 @@ int Read2DImageFromFile(StringView name, TextureIOType ioType)
 		update.resourceDstBegin = textureStart;
 		update.resourceHandles = &arrayUpdateStruct;
 
-		GlobalRenderer::gRenderInstance.UpdateShaderResourceArray(globalTexturesDescriptor, 5, ShaderResourceType::IMAGE2D, &update);
+		GlobalRenderer::gRenderInstance.UpdateShaderResourceArray(globalTexturesDescriptor, 6, ShaderResourceType::IMAGE2D, &update);
 	}
 	else
 	{

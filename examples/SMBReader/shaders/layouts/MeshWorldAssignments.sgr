@@ -21,5 +21,7 @@
 		</ShaderResourceItem>
 		<ShaderResourceItem type="storage" used="c" rw="read">
 		</ShaderResourceItem>
+		<ShaderResourceItem type="storage" used="c" rw="read" count="2">
+		</ShaderResourceItem>
 	</ShaderResourceSet>
 </ShaderGraph>

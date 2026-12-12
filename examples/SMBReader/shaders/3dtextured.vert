@@ -52,6 +52,11 @@ layout(set = 2, binding = 11) readonly buffer GeomInstBuffer
     GeometryRenderable geomRenderables[];
 } geomRends;
 
+layout(set = 2, binding = 15) readonly buffer TransformsAdjoints
+{
+    mat4 matrices[];
+} mats[3];
+
 void main() 
 {
     renderableIndex = uint(texelFetch(globalRenderableIndices, gl_DrawID).r);
@@ -62,9 +67,9 @@ void main()
 
     GeometryDetails lGeomDetails = geomDetails.details[geomRends.geomRenderables[geomInstIndex].geomDescIndex];
 
-    mat3 normalMatrix = mat3(rends.renderables[renderableIndex].adjointMatrix);
+    mat3 normalMatrix = mat3(mats[1].matrices[renderableIndex]);
     
-    mat4 worldMatrix = geomRends.geomRenderables[geomInstIndex].transform * rends.renderables[renderableIndex].transform; 
+    mat4 worldMatrix = mats[2].matrices[geomInstIndex] * mats[0].matrices[renderableIndex]; 
 
     uint comp = GET_MESH_DETAILS_VERTEX_COMPONENTS(perModelBuffer.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 

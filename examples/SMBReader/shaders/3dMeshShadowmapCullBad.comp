@@ -56,6 +56,11 @@ layout(set = 0, binding = 15) writeonly buffer Commands
 	IndexedIndirectCommand commands[];
 } cmdBuffer;
 
+layout(set = 0, binding = 16) readonly buffer Transforms
+{
+    mat4 matrices[];
+} mats[2];
+
 shared uint allocIndex;
 shared uint visibleCount;
 shared uint invisibleCount;
@@ -102,7 +107,7 @@ void main()
 
         vec4 sphere = perModelBuffer.objects[rends.renderables[index].meshIndex].sphere;
 
-        mat4 worldM = geomRends.geomRenderables[geomInstIndex].transform * rends.renderables[index].transform;
+        mat4 worldM = mats[1].matrices[geomInstIndex] * mats[0].matrices[index];
 
         float r = sphere.w;
 

@@ -87,6 +87,26 @@
 #define GET_MESH_DETAILS_VERTEX_STRIDE(packed) (((packed) >> MESH_DETAILS_VERTEX_STRIDE_OFFSET) & MESH_DETAILS_VERTEX_STRIDE_MAX)
 #define GET_MESH_DETAILS_VERTEX_COMPONENTS(packed) (((packed) >> MESH_DETAILS_VERTEX_COMPONENTS_OFFSET) & MESH_DETAILS_VERTEX_COMPONENTS_MAX)
 
+#define MATERIAL_FLAGS_OFFSET 0
+#define MATERIAL_FLAGS_BITS 4
+#define MATERIAL_FLAGS_MAX ((1u << MATERIAL_FLAGS_BITS)-1)
+
+#define MATERIAL_TEXTURE_COUNT_OFFSET (MATERIAL_FLAGS_BITS)
+#define MATERIAL_TEXTURE_COUNT_BITS 4
+#define MATERIAL_TEXTURE_COUNT_MAX ((1u << MATERIAL_TEXTURE_COUNT_BITS)-1)
+
+#define MATERIAL_TEXTURE_OFFSET_OFFSET (MATERIAL_FLAGS_BITS + MATERIAL_TEXTURE_COUNT_BITS)
+#define MATERIAL_TEXTURE_OFFSET_BITS 24
+#define MATERIAL_TEXTURE_OFFSET_MAX ((1u << MATERIAL_TEXTURE_OFFSET_BITS)-1)
+
+#define PACK_MATERIAL_FLAGS(packed, val) ((packed) |= (((val) & MATERIAL_FLAGS_MAX) << MATERIAL_FLAGS_OFFSET))
+#define PACK_MATERIAL_TEXTURE_COUNT(packed, val) ((packed) |= (((val) & MATERIAL_TEXTURE_COUNT_MAX) << MATERIAL_TEXTURE_COUNT_OFFSET))
+#define PACK_MATERIAL_TEXTURE_OFFSET(packed, val) ((packed) |= (((val) & MATERIAL_TEXTURE_OFFSET_MAX) << MATERIAL_TEXTURE_OFFSET_OFFSET))
+
+#define GET_MATERIAL_FLAGS(packed) (((packed) >> MATERIAL_FLAGS_OFFSET) & MATERIAL_FLAGS_MAX)
+#define GET_MATERIAL_TEXTURE_COUNT(packed) (((packed) >> MATERIAL_TEXTURE_COUNT_OFFSET) & MATERIAL_TEXTURE_COUNT_MAX)
+#define GET_MATERIAL_TEXTURE_OFFSET(packed) (((packed) >> MATERIAL_TEXTURE_OFFSET_OFFSET) & MATERIAL_TEXTURE_OFFSET_MAX)
+
 struct GeometryDetails
 {
 	AxisBox minMaxBox;
@@ -97,8 +117,6 @@ struct GeometryRenderable
 	uint geomDescIndex;
 	uint renderableStart;
 	uint renderableCount;
-	uint pad1;
-	mat4 transform;
 };
 
 struct MeshDetails
@@ -116,14 +134,11 @@ struct MeshRenderable
 	uint geomInstIndex;
 	uint instanceCount;
 	uint meshMaterialStartBlendLayerStartMaterialCount;
-	mat4 transform;
-	mat4 adjointMatrix;
 };
 
 struct Material
 {
-	uvec4 textureHandles; // x- albedo, y - normalMapCoordinates, w - materialFlags 
-	vec4 albedoColor;
+	vec4 albedoColor; //w - (textureStart, textureCount, materialFlags)
     vec4 emissive;
     vec4 specular; //w is shininess
 };

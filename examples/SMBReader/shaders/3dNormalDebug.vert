@@ -48,6 +48,11 @@ layout(set = 2, binding = 5) readonly buffer GeomInstBuffer
     GeometryRenderable geomRenderables[];
 } geomRends;
 
+layout(set = 2, binding = 6) readonly buffer Transforms
+{
+    mat4 matrices[];
+} mats[2];
+
 void main() {
    
     uint renderableIndex = uint(texelFetch(globalRenderableIndices, gl_DrawID).r);
@@ -72,7 +77,7 @@ void main() {
 
     color = vec4(1.0, 1.0, 0.0, 1.0);
 
-    mat4 meshWorld = geomRends.geomRenderables[geomInstIndex].transform * rends.renderables[renderableIndex].transform;
+    mat4 meshWorld = mats[1].matrices[geomInstIndex] * mats[0].matrices[renderableIndex];
 
     if ((comp&COMPONENT_COMPRESSED)==COMPONENT_COMPRESSED)
     {

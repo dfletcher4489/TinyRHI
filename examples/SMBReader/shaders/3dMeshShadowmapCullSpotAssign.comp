@@ -43,6 +43,11 @@ layout(set = 0, binding = 11, r32ui) uniform uimageBuffer globalSMPerRendIndices
 layout(set = 0, binding = 12, r32ui) uniform uimageBuffer globalMeshWriteOffsets;
 layout(set = 0, binding = 13) uniform usamplerBuffer globalGridIndices;
 
+layout(set = 0, binding = 14) readonly buffer Transforms
+{
+    mat4 matrices[];
+} mats[2];
+
 layout (local_size_x = 32, local_size_y = 32, local_size_z = 1) in;
 
 void main()
@@ -76,7 +81,7 @@ void main()
 
             vec4 sphere = perModelBuffer.objects[meshIndex].sphere;
 
-            mat4 worldM = geomRends.geomRenderables[geomInstIndex].transform * rends.renderables[globalMeshIndex].transform;
+            mat4 worldM = mats[1].matrices[geomInstIndex] * mats[0].matrices[globalMeshIndex];
 
             float r = sphere.w;
 

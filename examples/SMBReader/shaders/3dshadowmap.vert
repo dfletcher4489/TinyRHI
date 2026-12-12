@@ -63,6 +63,11 @@ layout(set = 0, binding = 10) readonly buffer GLBuffer
 
 layout(set = 0, binding = 11) uniform usamplerBuffer globalLightTypes;
 
+layout(set = 0, binding = 12) readonly buffer Transforms
+{
+    mat4 matrices[];
+} mats[2];
+
 void main() 
 {    
     uint renderableIndex = uint(texelFetch(globalRenderableIndices, gl_DrawID).r);
@@ -97,7 +102,7 @@ void main()
 
     vec4 scale = vec4(2.0 * viewSize.xScale, 2.0 * viewSize.yScale, 1.0, 1.0);
 
-    mat4 meshWorld = geomRends.geomRenderables[geomInstIndex].transform * rends.renderables[renderableIndex].transform;
+    mat4 meshWorld = mats[1].matrices[geomInstIndex] * mats[0].matrices[renderableIndex];
 
     if ((comp&COMPONENT_COMPRESSED)==COMPONENT_COMPRESSED)
     {

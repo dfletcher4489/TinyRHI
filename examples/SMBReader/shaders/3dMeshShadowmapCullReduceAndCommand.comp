@@ -18,24 +18,24 @@ layout(set = 0, binding = 3, r32ui) uniform uimageBuffer globalSMRenderableStart
 layout(set = 0, binding = 4, r32ui) uniform uimageBuffer globalSMRenderableCount;
 layout(set = 0, binding = 5, r32ui) uniform uimageBuffer globalSMRenderableIndices[NumTopologies];
 
-layout(set = 0, binding = 6) writeonly buffer commandCounts 
+layout(set = 0, binding = 6) writeonly buffer globalCommandCounts
 {
     uint visibleCount;
     uint invisibleCount;
     uint shadowMapDrawIndexOffset;
 } cCounts[NumTopologies];
 
-layout(set = 0, binding = 7) writeonly buffer Commands 
+layout(set = 0, binding = 7) writeonly buffer globalCommandsBuffer 
 {
 	IndexedIndirectCommand commands[];
 } cmdBuffer[NumTopologies];
 
-layout(set = 0, binding = 8) readonly buffer RENDBuffer
+layout(set = 0, binding = 8) readonly buffer globalMeshRenderablesBuffer
 {
     MeshRenderable renderables[];
-} rends;
+} mrb;
 
-layout(set = 0, binding = 9) readonly buffer PMBuffer 
+layout(set = 0, binding = 9) readonly buffer globalMeshDetailsBuffer 
 {
     MeshDetails objects[];
 } mdb;
@@ -78,7 +78,7 @@ void main()
 
         lightMeshCount = int(meshPointCount + meshSpotCount + meshDirectCount);
 
-        meshIndex = rends.renderables[lIndex].meshIndex;
+        meshIndex = mrb.renderables[lIndex].meshIndex;
 
         meshTopologyIndex = GET_MESH_DETAILS_MESH_TOPOLOGY(mdb.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
     }

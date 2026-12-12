@@ -37,12 +37,12 @@ layout(set = 0, binding = 0) uniform GlobalContext
 
 layout(set = 1, binding = 0) uniform sampler samplerLinear;
 
-layout(set = 1, binding = 1) readonly buffer ShadowMap 
+layout(set = 1, binding = 1) readonly buffer globalShadowMapViewProjs
 {
     ShadowMapViewProj viewProjs[];
 } sm;
 
-layout(set = 1, binding = 2) readonly buffer shadowViews
+layout(set = 1, binding = 2) readonly buffer globalShadowAtlasViewRanges
 {
     ShadowMapView views[];
 } sv;
@@ -58,10 +58,10 @@ layout(set = 1, binding = 5) uniform texture2D DepthTextures[3];
 
 layout(set = 1, binding = 6) uniform texture2D Textures[];
 
-layout(set = 2, binding = 3) readonly buffer GLBuffer 
+layout(set = 2, binding = 3) readonly buffer globalLightStructsBuffer 
 {
     LightSource objects[];
-} lightBuffer;
+} lsb;
 
 layout(set = 2, binding = 4) uniform usamplerBuffer globalLightTypes;
 
@@ -70,10 +70,10 @@ layout(set = 2, binding = 5) uniform MaterialContext
    Material matsData[50];
 } mats;
 
-layout(set = 2, binding = 6) readonly buffer RENDBuffer 
+layout(set = 2, binding = 6) readonly buffer globalMeshRenderablesBuffer 
 {
     MeshRenderable renderables[];
-} rends;
+} mrb;
 
 layout(set = 2, binding = 7) uniform usamplerBuffer globalMaterialIndices;
 
@@ -183,7 +183,7 @@ vec4 DoLights(vec3 normal, vec4 color, uint renderableIndex, vec3 specularBase, 
     {
         uint currentLightIndex = texelFetch(globalLightAllocations, int(lightOffsets+lightIter)).r;
 
-        LightSource light = lightBuffer.objects[currentLightIndex];
+        LightSource light = lsb.objects[currentLightIndex];
 
         uint lType = uint(texelFetch(globalLightTypes, int(currentLightIndex)).r);
 
@@ -323,7 +323,7 @@ float GetPixelBlendWeight(BlendDetails details, uint textureIndex)
 
 void main() 
 {
-    uint materialStartBlendLayerStartMaterialCount = rends.renderables[renderableIndex].meshMaterialStartBlendLayerStartMaterialCount;
+    uint materialStartBlendLayerStartMaterialCount = mrb.renderables[renderableIndex].meshMaterialStartBlendLayerStartMaterialCount;
 
     uint materialStart = GET_MESH_RENDERABLE_MATERIAL_START(materialStartBlendLayerStartMaterialCount);
 

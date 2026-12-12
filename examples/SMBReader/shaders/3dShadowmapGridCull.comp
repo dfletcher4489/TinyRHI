@@ -13,13 +13,13 @@ struct UniformGrid
 	uint numberOfDivisions;
 };
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     UniformGrid grid;    
-} gs;
+} gcc;
 
 
-layout(set = 0, binding = 0) uniform CameraData 
+layout(set = 0, binding = 0) uniform globalCameraData 
 {
      mat4 view;
      mat4 proj;
@@ -29,12 +29,12 @@ layout(set = 0, binding = 0) uniform CameraData
 
 layout(set = 0, binding = 1, r32ui) uniform uimageBuffer cullingGridIndices;
 
-layout(set = 0, binding = 2) writeonly buffer indirectDispatchArgs
+layout(set = 0, binding = 2) writeonly buffer indirectDispatchArgcc
 {
     uint x;
     uint y;
     uint z;
-} idArgs;
+} idArgcc;
 
 bool CheckAllPlanesAgainstAABB(vec3 min, vec3 max)
 {
@@ -104,16 +104,16 @@ void main()
 
 	uint gridIndex = (gl_WorkGroupID.x * gl_WorkGroupSize.x) + gl_LocalInvocationID.x;
 
-    uint maxCount = gs.grid.numberOfDivisions * gs.grid.numberOfDivisions * gs.grid.numberOfDivisions;
+    uint maxCount = gcc.grid.numberOfDivisions * gcc.grid.numberOfDivisions * gcc.grid.numberOfDivisions;
 
-    uint x = gridIndex / (gs.grid.numberOfDivisions*gs.grid.numberOfDivisions);
-    uint y = (gridIndex % (gs.grid.numberOfDivisions*gs.grid.numberOfDivisions)) / gs.grid.numberOfDivisions;
-    uint z = gridIndex % gs.grid.numberOfDivisions;
+    uint x = gridIndex / (gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions);
+    uint y = (gridIndex % (gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions)) / gcc.grid.numberOfDivisions;
+    uint z = gridIndex % gcc.grid.numberOfDivisions;
 
-    vec4 range = gs.grid.max - gs.grid.min;
-    vec3 cellDiv = range.xyz / float(gs.grid.numberOfDivisions);
+    vec4 range = gcc.grid.max - gcc.grid.min;
+    vec3 cellDiv = range.xyz / float(gcc.grid.numberOfDivisions);
 
-    vec3 gridMinPoints = (vec3(x, y, z) * cellDiv) + gs.grid.min.xyz;
+    vec3 gridMinPoints = (vec3(x, y, z) * cellDiv) + gcc.grid.min.xyz;
     vec3 gridMaxPoints = gridMinPoints + cellDiv;
 
     uint writeOutIndex = 0;
@@ -134,11 +134,11 @@ void main()
 
     if (gl_LocalInvocationID.x == 0)
     {
-        groupOffsetStart = atomicAdd(idArgs.x, visibleCount);
+        groupOffsetStart = atomicAdd(idArgcc.x, visibleCount);
         if (gl_WorkGroupID.x == 0)
         {
-            idArgs.y = 1;
-            idArgs.z = 1;
+            idArgcc.y = 1;
+            idArgcc.z = 1;
         }
     }
 

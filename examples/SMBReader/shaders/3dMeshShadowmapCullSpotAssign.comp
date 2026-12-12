@@ -18,12 +18,12 @@ layout(set = 0, binding = 3) uniform usamplerBuffer globalMeshCounts;
 layout(set = 0, binding = 4) uniform usamplerBuffer globalMeshOffsets;
 layout(set = 0, binding = 5) uniform usamplerBuffer globalMeshAllocations;
 
-layout(set = 0, binding = 6) readonly buffer RENDBuffer
+layout(set = 0, binding = 6) readonly buffer globalMeshRenderablesBuffer
 {
     MeshRenderable renderables[];
-} rends;
+} mrb;
 
-layout(set = 0, binding = 7) readonly buffer PMBuffer 
+layout(set = 0, binding = 7) readonly buffer globalMeshDetailsBuffer 
 {
     MeshDetails objects[];
 } mdb;
@@ -33,20 +33,20 @@ layout(set = 0, binding = 8) readonly buffer globalGeometryRenderablesBuffer
     GeometryRenderable geomRenderables[];
 } grb;
 
-layout(set = 0, binding = 9) readonly buffer GLBuffer 
+layout(set = 0, binding = 9) readonly buffer globalLightStructsBuffer 
 {
     LightSource objects[];
-} lightBuffer;
+} lsb;
 
 layout(set = 0, binding = 10) uniform usamplerBuffer globalSMRenderableStart;
 layout(set = 0, binding = 11, r32ui) uniform uimageBuffer globalSMPerRendIndices;
 layout(set = 0, binding = 12, r32ui) uniform uimageBuffer globalMeshWriteOffsets;
 layout(set = 0, binding = 13) uniform usamplerBuffer globalGridIndices;
 
-layout(set = 0, binding = 14) readonly buffer Transforms
+layout(set = 0, binding = 14) readonly buffer globalMeshRenderableTransforms
 {
     mat4 matrices[];
-} mats[2];
+} mrtb[2];
 
 layout (local_size_x = 32, local_size_y = 32, local_size_z = 1) in;
 
@@ -75,22 +75,22 @@ void main()
             uint globalLightIndex = texelFetch(globalLightAllocations, int(lightOffsets+dc+poc+lightIndex)).r;
             uint perMeshLightWriteStart = texelFetch(globalSMRenderableStart, int(globalMeshIndex)).r;
 
-            uint geomInstIndex = rends.renderables[globalMeshIndex].geomInstIndex;
+            uint geomInstIndex = mrb.renderables[globalMeshIndex].geomInstIndex;
     
-            uint meshIndex = rends.renderables[globalMeshIndex].meshIndex;
+            uint meshIndex = mrb.renderables[globalMeshIndex].meshIndex;
 
             vec4 sphere = mdb.objects[meshIndex].sphere;
 
-            mat4 worldM = mats[1].matrices[geomInstIndex] * mats[0].matrices[globalMeshIndex];
+            mat4 worldM = mrtb[1].matrices[geomInstIndex] * mrtb[0].matrices[globalMeshIndex];
 
             float r = sphere.w;
 
             vec3 sphereWPos = vec3(worldM * vec4(sphere.xyz, 1.0f));
             
-            vec4 posLoad = lightBuffer.objects[globalLightIndex].pos;
-            vec3 dirLoad = lightBuffer.objects[globalLightIndex].direction.xyz;
+            vec4 posLoad = lsb.objects[globalLightIndex].pos;
+            vec3 dirLoad = lsb.objects[globalLightIndex].direction.xyz;
             
-            bool addToLights = ConeIntersectSphere(posLoad.xyz, dirLoad, sphereWPos, r, posLoad.w, lightBuffer.objects[globalLightIndex].ancillary.y);
+            bool addToLights = ConeIntersectSphere(posLoad.xyz, dirLoad, sphereWPos, r, posLoad.w, lsb.objects[globalLightIndex].ancillary.y);
             
             if (addToLights)
             {

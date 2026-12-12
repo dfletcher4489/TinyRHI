@@ -13,43 +13,43 @@ layout(push_constant) uniform GlobalContext
 	uint lightCount;
 } gs;
 
-layout(set = 0, binding = 0) writeonly buffer Commands 
+layout(set = 0, binding = 0) writeonly buffer globalCommandsBuffer 
 {
 	IndexedIndirectCommand commands[];
 } cmdBuffer;
 
-layout(set = 0, binding = 1) buffer PMBuffer 
+layout(set = 0, binding = 1) buffer globalMeshDetailsBuffer 
 {
     MeshDetails objects[];
 } mdb;
 
 layout(set = 0, binding = 2, r32ui) uniform uimageBuffer globalSMRenderableIndices;
 
-layout(set = 0, binding = 3) writeonly buffer commandCounts 
+layout(set = 0, binding = 3) writeonly buffer globalCommandCounts
 {
     uint visibleCount;
     uint invisibleCount;
 } cCounts;
 
-layout(set = 0, binding = 4) readonly buffer RENDBuffer
+layout(set = 0, binding = 4) readonly buffer globalMeshRenderablesBuffer
 {
     MeshRenderable renderables[];
-} rends;
+} mrb;
 
 layout(set = 0, binding = 5) readonly buffer globalGeometryDetailsBuffer
 {
     GeometryDetails details[];
-} geomDetails;
+} gdb;
 
 layout(set = 0, binding = 6) readonly buffer globalGeometryRenderablesBuffer
 {
     GeometryRenderable geomRenderables[];
 } grb;
 
-layout(set = 1, binding = 0) readonly buffer GLBuffer 
+layout(set = 1, binding = 0) readonly buffer globalLightStructsBuffer 
 {
     LightSource objects[];
-} lightBuffer;
+} lsb;
 
 layout(set = 1, binding = 1, r32ui) uniform uimageBuffer globalSMRenderableStart;
 layout(set = 1, binding = 2, r32ui) uniform uimageBuffer globalSMRenderableCount;
@@ -111,7 +111,7 @@ void main()
     imageStore(globalSMRenderableStart, int(index), uvec4(smStartIndex, 0, 0, 0));
     imageStore(globalSMRenderableCount, int(index), uvec4(viewableByShadowMap, 0, 0, 0));
 
-    uint meshIndex = rends.renderables[index].meshIndex;
+    uint meshIndex = mrb.renderables[index].meshIndex;
    
     cmdBuffer.commands[visibleIndex].instanceCount = viewableByShadowMap;
     cmdBuffer.commands[visibleIndex].firstIndex = mdb.objects[meshIndex].firstIndex;

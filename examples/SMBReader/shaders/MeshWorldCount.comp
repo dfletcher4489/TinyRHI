@@ -23,27 +23,27 @@ layout(set = 0, binding = 0) buffer Counts
 	uint countsAtN[];
 } counts;
 
-layout(set = 0, binding = 1) readonly buffer PMBuffer 
+layout(set = 0, binding = 1) readonly buffer globalMeshDetailsBuffer 
 {
     MeshDetails objects[];
 } mdb;
 
-layout(set = 0, binding = 2) buffer RENDBuffer
+layout(set = 0, binding = 2) buffer globalMeshRenderablesBuffer
 {
     MeshRenderable renderables[];
-} rends;
+} mrb;
 
 layout(set = 0, binding = 3) readonly buffer globalGeometryDetailsBuffer
 {
     GeometryDetails details[];
-} geomDetails;
+} gdb;
 
 layout(set = 0, binding = 4) readonly buffer globalGeometryRenderablesBuffer
 {
     GeometryRenderable geomRenderables[];
 } grb;
 
-layout(set = 0, binding = 5) readonly buffer Transforms
+layout(set = 0, binding = 5) readonly buffer globalMeshRenderableTransforms
 {
     mat4 matrices[];
 } mats[2];
@@ -75,9 +75,9 @@ void main()
 
         for (uint i = 0; i<gs.grid.numberOfMeshes; i++)
         {
-            uint currentRenderableGeom = rends.renderables[i].geomInstIndex;
+            uint currentRenderableGeom = mrb.renderables[i].geomInstIndex;
 
-            GeometryDetails lGeomDetails = geomDetails.details[grb.geomRenderables[currentRenderableGeom].geomDescIndex];
+            GeometryDetails lGeomDetails = gdb.details[grb.geomRenderables[currentRenderableGeom].geomDescIndex];
 
             mat4 worldM = mats[1].matrices[currentRenderableGeom] * mats[0].matrices[i];
 

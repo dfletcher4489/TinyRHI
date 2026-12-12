@@ -18,12 +18,12 @@ layout(set = 0, binding = 3) uniform usamplerBuffer globalMeshCounts;
 layout(set = 0, binding = 4) uniform usamplerBuffer globalMeshOffsets;
 layout(set = 0, binding = 5) uniform usamplerBuffer globalMeshAllocations;
 
-layout(set = 0, binding = 6) readonly buffer RENDBuffer
+layout(set = 0, binding = 6) readonly buffer globalMeshRenderablesBuffer
 {
     MeshRenderable renderables[];
-} rends;
+} mrb;
 
-layout(set = 0, binding = 7) readonly buffer PMBuffer 
+layout(set = 0, binding = 7) readonly buffer globalMeshDetailsBuffer 
 {
     MeshDetails objects[];
 } mdb;
@@ -33,18 +33,18 @@ layout(set = 0, binding = 8) readonly buffer globalGeometryRenderablesBuffer
     GeometryRenderable geomRenderables[];
 } grb;
 
-layout(set = 0, binding = 9) readonly buffer GLBuffer 
+layout(set = 0, binding = 9) readonly buffer globalLightStructsBuffer 
 {
     LightSource objects[];
-} lightBuffer;
+} lsb;
 
 layout(set = 0, binding = 10, r32ui) uniform uimageBuffer globalMeshPointCount;
 layout(set = 0, binding = 11) uniform usamplerBuffer globalGridIndices;
 
-layout(set = 0, binding = 12) readonly buffer Transforms
+layout(set = 0, binding = 12) readonly buffer globalMeshRenderableTransforms
 {
     mat4 matrices[];
-} mats[2];
+} mrtb[2];
 
 shared uint perMeshPointCount[32];
 
@@ -79,13 +79,13 @@ void main()
         {
             uint globalMeshIndex = texelFetch(globalMeshAllocations, int(meshOffsets+lIndex)).r;
 
-            uint geomInstIndex = rends.renderables[globalMeshIndex].geomInstIndex;
+            uint geomInstIndex = mrb.renderables[globalMeshIndex].geomInstIndex;
     
-            uint meshIndex = rends.renderables[globalMeshIndex].meshIndex;
+            uint meshIndex = mrb.renderables[globalMeshIndex].meshIndex;
 
             vec4 sphere = mdb.objects[meshIndex].sphere;
 
-            mat4 worldM = mats[1].matrices[geomInstIndex] * mats[0].matrices[globalMeshIndex];
+            mat4 worldM = mrtb[1].matrices[geomInstIndex] * mrtb[0].matrices[globalMeshIndex];
 
             float r = sphere.w;
 
@@ -93,13 +93,13 @@ void main()
         
             uint globalLightIndex = texelFetch(globalLightAllocations, int(lightOffsets+dc+lightIndex)).r;
         
-            vec4 posLoad = lightBuffer.objects[globalLightIndex ].pos;
+            vec4 posLoad = lsb.objects[globalLightIndex ].pos;
         
             float lR = posLoad.w;
         
             vec3 posTest = posLoad.xyz;
 
-            float perspectiveAngle = lightBuffer.objects[globalLightIndex].ancillary.w;
+            float perspectiveAngle = lsb.objects[globalLightIndex].ancillary.w;
         
             vec3 pointToPointTest = sphereWPos - posTest;
         

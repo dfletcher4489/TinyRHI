@@ -22,10 +22,10 @@ layout(set = 0, binding = 0) buffer LightCounts
 	uint count[];
 } lightCounts;
 
-layout(set = 0, binding = 1) readonly buffer GLBuffer 
+layout(set = 0, binding = 1) readonly buffer globalLightStructsBuffer 
 {
     LightSource objects[];
-} lightBuffer;
+} lsb;
 
 layout(set = 0, binding = 2) buffer LightAssigns
 {
@@ -83,9 +83,9 @@ void main()
         {
             uint globalLightIndex = lightAssigns[LIGHT_TYPE_SPOT].indices[lightIndex];
 
-            vec4 posLoad = lightBuffer.objects[lightIndex].pos;
+            vec4 posLoad = lsb.objects[lightIndex].pos;
            
-            vec3 lightDir = lightBuffer.objects[lightIndex].direction.xyz;
+            vec3 lightDir = lsb.objects[lightIndex].direction.xyz;
 
             if (RayIntersectAABB(posLoad.xyz, lightDir, gridMinPoints, gridMaxPoints, posLoad.w)) 
             {

@@ -14,12 +14,12 @@ out gl_PerVertex {
     float gl_ClipDistance[4];
 };
 
-layout(set = 0, binding = 0) readonly buffer PMBuffer 
+layout(set = 0, binding = 0) readonly buffer globalMeshDetailsBuffer 
 {
     MeshDetails objects[];
 } mdb;
 
-layout(set = 0, binding = 1) readonly buffer InputVertices 
+layout(set = 0, binding = 1) readonly buffer globalInputVertices
 {
 	uint8_t vertexData[];
 } VertexData;
@@ -28,20 +28,20 @@ layout(set = 0, binding = 1) readonly buffer InputVertices
 
 layout(set = 0, binding = 2) uniform usamplerBuffer globalRenderableIndices;
 
-layout(set = 0, binding = 3) readonly buffer RENDBuffer
+layout(set = 0, binding = 3) readonly buffer globalMeshRenderablesBuffer
 {
     MeshRenderable renderables[];
-} rends;
+} mrb;
 
 layout(set = 0, binding = 4) uniform usamplerBuffer globalSMRenderableStart;
 layout(set = 0, binding = 5) uniform usamplerBuffer globalSMPerRendIndices;
 
-layout(set = 0, binding = 6) readonly buffer ShadowMap 
+layout(set = 0, binding = 6) readonly buffer globalShadowMapViewProjs
 {
     ShadowMapViewProj viewProjs[];
-} sm;
+} smvp;
 
-layout(set = 0, binding = 7) readonly buffer shadowViews
+layout(set = 0, binding = 7) readonly buffer globalShadowAtlasViewRanges
 {
     ShadowMapView views[];
 } sv;
@@ -49,24 +49,24 @@ layout(set = 0, binding = 7) readonly buffer shadowViews
 layout(set = 0, binding = 8) readonly buffer globalGeometryDetailsBuffer
 {
     GeometryDetails details[];
-} geomDetails;
+} gdb;
 
 layout(set = 0, binding = 9) readonly buffer globalGeometryRenderablesBuffer
 {
     GeometryRenderable geomRenderables[];
 } grb;
 
-layout(set = 0, binding = 10) readonly buffer GLBuffer 
+layout(set = 0, binding = 10) readonly buffer globalLightStructsBuffer 
 {
     LightSource objects[];
-} lightBuffer;
+} lsb;
 
 layout(set = 0, binding = 11) uniform usamplerBuffer globalLightTypes;
 
-layout(set = 0, binding = 12) readonly buffer Transforms
+layout(set = 0, binding = 12) readonly buffer globalMeshRenderableTransforms
 {
     mat4 matrices[];
-} mats[2];
+} mrtb[2];
 
 void main() 
 {    
@@ -80,17 +80,17 @@ void main()
 
     uint viewSpecificIndex = (lightIndexPtrVal >> LIGHT_SHADOW_MAP_CASCADE_OR_POINT_LIGHT_SLICE_OFF) & LIGHT_SHADOW_MAP_CASCADE_OR_POINT_LIGHT_MASK;
 
-    uint shadowMapViewIndex = floatBitsToUint(lightBuffer.objects[lightIndex].direction.w);
+    uint shadowMapViewIndex = floatBitsToUint(lsb.objects[lightIndex].direction.w);
 
-    ShadowMapViewProj sViewProj = sm.viewProjs[shadowMapViewIndex + viewSpecificIndex];
+    ShadowMapViewProj sViewProj = smvp.viewProjs[shadowMapViewIndex + viewSpecificIndex];
 
     ShadowMapView viewSize = sv.views[shadowMapViewIndex + viewSpecificIndex];
 
-    uint geomInstIndex = rends.renderables[renderableIndex].geomInstIndex;
+    uint geomInstIndex = mrb.renderables[renderableIndex].geomInstIndex;
     
-    uint meshIndex = rends.renderables[renderableIndex].meshIndex;
+    uint meshIndex = mrb.renderables[renderableIndex].meshIndex;
 
-    GeometryDetails lGeomDetails = geomDetails.details[grb.geomRenderables[geomInstIndex].geomDescIndex];
+    GeometryDetails lGeomDetails = gdb.details[grb.geomRenderables[geomInstIndex].geomDescIndex];
 
     uint comp = GET_MESH_DETAILS_VERTEX_COMPONENTS(mdb.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 
@@ -102,7 +102,7 @@ void main()
 
     vec4 scale = vec4(2.0 * viewSize.xScale, 2.0 * viewSize.yScale, 1.0, 1.0);
 
-    mat4 meshWorld = mats[1].matrices[geomInstIndex] * mats[0].matrices[renderableIndex];
+    mat4 meshWorld = mrtb[1].matrices[geomInstIndex] * mrtb[0].matrices[renderableIndex];
 
     if ((comp&COMPONENT_COMPRESSED)==COMPONENT_COMPRESSED)
     {

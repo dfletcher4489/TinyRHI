@@ -15,7 +15,7 @@ layout(set = 0, binding = 0) writeonly buffer commands
     VertexIndirectCommand command[];
 } comStructs;
 
-layout(set = 0, binding = 1) writeonly buffer commandCounts {
+layout(set = 0, binding = 1) writeonly buffer globalCommandCounts{
     uint visibleCount;
     uint invisibleCount;
 } cCounts;

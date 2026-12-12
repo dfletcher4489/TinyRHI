@@ -23,12 +23,12 @@ layout(set = 0, binding = 0) uniform GlobalContext
     Frustum f;
 } gs;
 
-layout(set = 2, binding = 0) readonly buffer PMBuffer 
+layout(set = 2, binding = 0) readonly buffer globalMeshDetailsBuffer 
 {
     MeshDetails objects[];
 } mdb;
 
-layout(set = 2, binding = 1) readonly buffer InputVertices 
+layout(set = 2, binding = 1) readonly buffer globalInputVertices
 {
 	uint8_t vertexData[];
 } VertexData;
@@ -37,22 +37,22 @@ layout(set = 2, binding = 1) readonly buffer InputVertices
 
 layout(set = 2, binding = 2) uniform usamplerBuffer globalRenderableIndices;
 
-layout(set = 2, binding = 3) readonly buffer RENDBuffer
+layout(set = 2, binding = 3) readonly buffer globalMeshRenderablesBuffer
 {
     MeshRenderable renderables[];
-} rends;
+} mrb;
 
 layout(set = 2, binding = 4) readonly buffer globalGeometryDetailsBuffer
 {
     GeometryDetails details[];
-} geomDetails;
+} gdb;
 
 layout(set = 2, binding = 5) readonly buffer globalGeometryRenderablesBuffer
 {
     GeometryRenderable geomRenderables[];
 } grb;
 
-layout(set = 2, binding = 6) readonly buffer Transforms
+layout(set = 2, binding = 6) readonly buffer globalMeshRenderableTransforms
 {
     mat4 matrices[];
 } mats[2];
@@ -61,11 +61,11 @@ void main()
 {
     uint renderableIndex = uint(texelFetch(globalRenderableIndices, gl_DrawID).r);
 
-    uint geomInstIndex = rends.renderables[renderableIndex].geomInstIndex;
+    uint geomInstIndex = mrb.renderables[renderableIndex].geomInstIndex;
     
-    uint meshIndex = rends.renderables[renderableIndex].meshIndex;
+    uint meshIndex = mrb.renderables[renderableIndex].meshIndex;
 
-    GeometryDetails lGeomDetails = geomDetails.details[grb.geomRenderables[geomInstIndex].geomDescIndex];
+    GeometryDetails lGeomDetails = gdb.details[grb.geomRenderables[geomInstIndex].geomDescIndex];
 
     uint comp = GET_MESH_DETAILS_VERTEX_COMPONENTS(mdb.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 

@@ -10,10 +10,10 @@ struct UniformGrid
 	uint numberOfDivisions;
 };
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     UniformGrid grid;
-} gs;
+} gcc;
 
 layout(set = 0, binding = 0) buffer LightCounts 
 {
@@ -25,38 +25,38 @@ layout(set = 0, binding = 1) readonly buffer globalLightStructsBuffer
     LightSource objects[];
 } lsb;
 
-layout(set = 0, binding = 2) buffer GridOffsets 
+layout(set = 0, binding = 2) buffer globalGridOffsets 
 {
 	uint offset[];
-} gridOffsets;
+} go;
 
-layout(set = 0, binding = 3, r32ui) uniform uimageBuffer WorldAssignments;
+layout(set = 0, binding = 3, r32ui) uniform uimageBuffer globalWorldAssignments;
 
-layout(set = 0, binding = 4) buffer LightAssigns
+layout(set = 0, binding = 4) buffer globalLightAssignmentIndices
 {
 	uint indices[];
-} lightAssigns[LIGHT_TYPE_COUNT];
+} lai[LIGHT_TYPE_COUNT];
 
-layout(set = 0, binding = 5) buffer GridCounts 
+layout(set = 0, binding = 5) buffer globalGridCounts 
 {
 	uint count[];
-} gridCounts;
+} gc;
 
 layout (local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
 
 void main()
 {
-	uint lIndex =  (gl_WorkGroupID.x * gl_WorkGroupSize.x) + gl_LocalInvocationID.x;
+	uint lIndex = (gl_WorkGroupID.x * gl_WorkGroupSize.x) + gl_LocalInvocationID.x;
 
-    if (lIndex < (gs.grid.numberOfDivisions*gs.grid.numberOfDivisions*gs.grid.numberOfDivisions))
+    if (lIndex < (gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions))
     {
-        uint indexBase = gridOffsets.offset[lIndex];
+        uint indexBase = go.offset[lIndex];
 
         for (uint i = 0; i<lightCounts.count[LIGHT_TYPE_DIRECTIONAL]; i++)
         {
-            uint lightIndex = lightAssigns[LIGHT_TYPE_DIRECTIONAL].indices[i];
+            uint lightIndex = lai[LIGHT_TYPE_DIRECTIONAL].indices[i];
 
-            imageStore(WorldAssignments, int(indexBase +  i), uvec4(lightIndex, 0, 0, 0));
+            imageStore(globalWorldAssignments, int(indexBase +  i), uvec4(lightIndex, 0, 0, 0));
         }
     }
    

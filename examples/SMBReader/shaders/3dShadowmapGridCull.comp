@@ -18,7 +18,6 @@ layout(push_constant) uniform globalConstantContext
     UniformGrid grid;    
 } gcc;
 
-
 layout(set = 0, binding = 0) uniform globalCameraData 
 {
      mat4 view;
@@ -27,14 +26,14 @@ layout(set = 0, binding = 0) uniform globalCameraData
      Frustum f;
 } cData;
 
-layout(set = 0, binding = 1, r32ui) uniform uimageBuffer cullingGridIndices;
+layout(set = 0, binding = 1, r32ui) uniform uimageBuffer globalCullingGridIndices;
 
-layout(set = 0, binding = 2) writeonly buffer indirectDispatchArgcc
+layout(set = 0, binding = 2) writeonly buffer globalGridsToCullIndirectArgs
 {
     uint x;
     uint y;
     uint z;
-} idArgcc;
+} gtcia;
 
 bool CheckAllPlanesAgainstAABB(vec3 min, vec3 max)
 {
@@ -134,11 +133,11 @@ void main()
 
     if (gl_LocalInvocationID.x == 0)
     {
-        groupOffsetStart = atomicAdd(idArgcc.x, visibleCount);
+        groupOffsetStart = atomicAdd(gtcia.x, visibleCount);
         if (gl_WorkGroupID.x == 0)
         {
-            idArgcc.y = 1;
-            idArgcc.z = 1;
+            gtcia.y = 1;
+            gtcia.z = 1;
         }
     }
 
@@ -146,7 +145,7 @@ void main()
 
     if (visible)
     {
-        imageStore(cullingGridIndices, int(groupOffsetStart+writeOutIndex), uvec4(gridIndex, 0, 0, 0));
+        imageStore(globalCullingGridIndices, int(groupOffsetStart+writeOutIndex), uvec4(gridIndex, 0, 0, 0));
     }
    
     return;

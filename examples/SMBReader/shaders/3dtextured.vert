@@ -15,13 +15,13 @@ layout(location = 10) out vec4 outColor;
 layout(location = 11) flat out uint renderableIndex;
 layout(location = 12) out vec4 tangent;
 
-layout(set = 0, binding = 0) uniform GlobalContext 
+layout(set = 0, binding = 0) uniform globalCameraBuffer
 {
     mat4 view;
     mat4 proj;
     mat4 world;
     Frustum f;
-} gs;
+} cData;
 
 layout(set = 2, binding = 0) readonly buffer globalMeshDetailsBuffer 
 {
@@ -52,10 +52,10 @@ layout(set = 2, binding = 11) readonly buffer globalGeometryRenderablesBuffer
     GeometryRenderable geomRenderables[];
 } grb;
 
-layout(set = 2, binding = 15) readonly buffer globalMeshTransformAdjoints
+layout(set = 2, binding = 15) readonly buffer globalMeshGeometryTransformAdjoints
 {
     mat4 matrices[];
-} mats[3];
+} mgrta[3];
 
 void main() 
 {
@@ -67,9 +67,9 @@ void main()
 
     GeometryDetails lGeomDetails = gdb.details[grb.geomRenderables[geomInstIndex].geomDescIndex];
 
-    mat3 normalMatrix = mat3(mats[1].matrices[renderableIndex]);
+    mat3 normalMatrix = mat3(mgrta[1].matrices[renderableIndex]);
     
-    mat4 worldMatrix = mats[2].matrices[geomInstIndex] * mats[0].matrices[renderableIndex]; 
+    mat4 worldMatrix = mgrta[2].matrices[geomInstIndex] * mgrta[0].matrices[renderableIndex]; 
 
     uint comp = GET_MESH_DETAILS_VERTEX_COMPONENTS(mdb.objects[meshIndex].vertexComponentsVertexStrideMeshTopologyType);
 
@@ -127,7 +127,7 @@ void main()
 
         if (((comp & COMPONENT_POSITION4) == COMPONENT_POSITION4) || ((comp & COMPONENT_POSITION3) == COMPONENT_POSITION3))
         {
-            mat4 VP = gs.proj * gs.view;
+            mat4 VP = cData.proj * cData.view;
             vec4 intPos = vec4(pack6decomp(offset, lGeomDetails.minMaxBox), 1.0f);
             gl_Position = VP * worldMatrix * intPos;
             worldPosition = worldMatrix * intPos;
@@ -180,14 +180,14 @@ void main()
 
         if ((comp & COMPONENT_POSITION4) == COMPONENT_POSITION4)
         {
-            mat4 MVP = gs.proj * gs.view;
+            mat4 MVP = cData.proj * cData.view;
             vec4 intPos = ReconstructVEC4(offset);
             gl_Position = MVP * worldMatrix * intPos;
             worldPosition = worldMatrix * intPos;
         }
         else if ((comp &COMPONENT_POSITION3) == COMPONENT_POSITION3)
         {
-            mat4 MVP = gs.proj * gs.view;
+            mat4 MVP = cData.proj * cData.view;
             vec4 intPos = vec4(ReconstructVEC3(offset), 1.0);
             gl_Position = MVP * worldMatrix * intPos;
             worldPosition = worldMatrix * intPos;

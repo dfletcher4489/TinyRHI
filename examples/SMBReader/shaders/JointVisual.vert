@@ -8,31 +8,31 @@ layout(location = 0) in vec4 position;
 layout(location = 1) in vec4 inColor;
 layout(location = 0) out vec4 color;
 
-layout(push_constant) uniform JointContext 
+layout(push_constant) uniform globalConstantContext
 {
     uint startingLocation;
-} jointStart;
+} gcc;
 
-layout(set = 0, binding = 0) uniform GlobalContext 
+layout(set = 0, binding = 0) uniform globalCameraBuffer 
 {
     mat4 view;
     mat4 proj;
     mat4 world;
     Frustum f;
-} gs;
+} cData;
 
-layout(set = 1, binding = 0) readonly buffer JointMeshWorlds
+layout(set = 1, binding = 0) readonly buffer globalJointMeshTransforms
 {
     mat4 worldMats[];
-} jmw;
+} jmt;
 
-layout(set = 1, binding = 1) uniform usamplerBuffer jointParentIndices;
+layout(set = 1, binding = 1) uniform usamplerBuffer globalJointParentIndices;
 
 void main()
 {
-	vec4 pos = (jmw.worldMats[gl_InstanceIndex + jointStart.startingLocation] * vec4(position.xyz, 1.0));
+	vec4 pos = (jmt.worldMats[gl_InstanceIndex + gcc.startingLocation] * vec4(position.xyz, 1.0));
     
-	gl_Position = gs.proj * gs.view * pos;
+	gl_Position = cData.proj * cData.view * pos;
 
     color = inColor;
 }

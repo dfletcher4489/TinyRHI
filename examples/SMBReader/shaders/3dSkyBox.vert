@@ -7,26 +7,26 @@
 layout(location = 0) in vec4 position;
 layout(location = 0) out vec4 outPos;
 
-layout(push_constant) uniform MeshContext 
+layout(push_constant) uniform globalConstantContext 
 {
     mat4 world;
-} mesh;
+} gcc;
 
-layout(set = 0, binding = 0) uniform GlobalContext 
+layout(set = 0, binding = 0) uniform globalCameraData
 {
     mat4 view;
     mat4 proj;
     mat4 world;
 	Frustum f;
-} gs;
+} cData;
 
 void main()
 {
 	outPos = position;
 
-	mat4 viewWithoutTranslate = mat4(mat3(gs.view));
+	mat4 viewWithoutTranslate = mat4(mat3(cData.view));
 
-	vec4 pos = (gs.proj * viewWithoutTranslate * position);
+	vec4 pos = (cData.proj * viewWithoutTranslate * position);
 
 	gl_Position = pos.xyww;
 }

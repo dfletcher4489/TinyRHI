@@ -9,7 +9,6 @@ struct UniformGrid
     vec4 max;
     vec4 min;
 	uint numberOfDivisions;
-
 };
 
 layout(push_constant) uniform GlobalContext 

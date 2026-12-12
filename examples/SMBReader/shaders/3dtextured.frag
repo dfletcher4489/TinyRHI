@@ -22,20 +22,20 @@ struct UniformGrid
     uint currentFrame;
 };
 
-layout(push_constant) uniform ShadowImageConstants 
+layout(push_constant) uniform globalConstantContext 
 {
     UniformGrid grid;
-} sic;
+} gcc;
 
-layout(set = 0, binding = 0) uniform GlobalContext 
+layout(set = 0, binding = 0) uniform globalCameraData
 {
     mat4 view;
     mat4 proj;
     Frustum f;
     mat4 world;
-} gs;
+} cData;
 
-layout(set = 1, binding = 0) uniform sampler samplerLinear;
+layout(set = 1, binding = 0) uniform sampler globalSamplerLinear;
 
 layout(set = 1, binding = 1) readonly buffer globalShadowMapViewProjs
 {
@@ -47,16 +47,16 @@ layout(set = 1, binding = 2) readonly buffer globalShadowAtlasViewRanges
     ShadowMapView views[];
 } sv;
 
-layout(set = 1, binding = 3) readonly buffer TextureRange 
+layout(set = 1, binding = 3) readonly buffer globalTextureRange 
 {
     uint indices[];
-} texRange;
+} tr;
 
-layout(set = 1, binding = 4) uniform samplerShadow shadowSampler;
+layout(set = 1, binding = 4) uniform samplerShadow globalShadowSampler;
 
-layout(set = 1, binding = 5) uniform texture2D DepthTextures[3];
+layout(set = 1, binding = 5) uniform texture2D globalDepthTextures[3];
 
-layout(set = 1, binding = 6) uniform texture2D Textures[];
+layout(set = 1, binding = 6) uniform texture2D globalImageTextures[];
 
 layout(set = 2, binding = 3) readonly buffer globalLightStructsBuffer 
 {
@@ -65,10 +65,10 @@ layout(set = 2, binding = 3) readonly buffer globalLightStructsBuffer
 
 layout(set = 2, binding = 4) uniform usamplerBuffer globalLightTypes;
 
-layout(set = 2, binding = 5) uniform MaterialContext 
+layout(set = 2, binding = 5) uniform globalMaterialBuffer
 {
-   Material matsData[50];
-} mats;
+   Material mData[50];
+} mb;
 
 layout(set = 2, binding = 6) readonly buffer globalMeshRenderablesBuffer 
 {
@@ -77,10 +77,10 @@ layout(set = 2, binding = 6) readonly buffer globalMeshRenderablesBuffer
 
 layout(set = 2, binding = 7) uniform usamplerBuffer globalMaterialIndices;
 
-layout(set = 2, binding = 8) readonly buffer BLENDBuffer 
+layout(set = 2, binding = 8) readonly buffer globalBlendBuffer
 {
     BlendDetails details[];
-} blends;
+} bb;
 
 layout(set = 2, binding = 9) uniform usamplerBuffer globalBlendIndices;
 
@@ -88,10 +88,10 @@ layout(set = 2, binding = 12) uniform usamplerBuffer globalLightOffsets;
 layout(set = 2, binding = 13) uniform usamplerBuffer globalLightCounts;
 layout(set = 2, binding = 14) uniform usamplerBuffer globalLightAllocations;
 
-layout(set = 2, binding = 15) readonly buffer globalMeshTransformAdjoints
+layout(set = 2, binding = 15) readonly buffer globalMeshGeometryTransformAdjoints
 {
     mat4 matrices[];
-} globalMats[3];
+} mgrta[3];
 
 uint GetPointCubeFace(vec3 v) {
     vec3 vAbs = abs(v);
@@ -145,14 +145,14 @@ float ShadowContribution(uvec2 lightViewIndex, vec3 normal, vec3 lightingDir)
     float currentDepth = projCoords.z;
 
     return texture(
-        sampler2DShadow(DepthTextures[sic.grid.currentFrame], shadowSampler),
+        sampler2DShadow(globalDepthTextures[gcc.grid.currentFrame], globalShadowSampler),
         vec3(projCoordsPair, currentDepth - bias)
     );
 }
 
 vec4 DoLights(vec3 normal, vec4 color, uint renderableIndex, vec3 specularBase, float shininess)
 {
-    vec3 camPos = gs.world[3].xyz;
+    vec3 camPos = cData.world[3].xyz;
 
     vec3 DiffuseColor = vec3(0.0);
 
@@ -162,13 +162,13 @@ vec4 DoLights(vec3 normal, vec4 color, uint renderableIndex, vec3 specularBase, 
 
     vec3 viewPosToWorldPos = normalize(camPos - worldPosition.xyz);
 
-    vec3 range = sic.grid.max.xyz - sic.grid.min.xyz;
+    vec3 range = gcc.grid.max.xyz - gcc.grid.min.xyz;
 
-    vec3 cell = ((worldPosition.xyz - sic.grid.min.xyz) / range) * float(sic.grid.numberOfDivisions);
+    vec3 cell = ((worldPosition.xyz - gcc.grid.min.xyz) / range) * float(gcc.grid.numberOfDivisions);
 
-    uvec3 inGridPos = uvec3(clamp(floor(cell), vec3(0.0), vec3(float(sic.grid.numberOfDivisions - 1))));
+    uvec3 inGridPos = uvec3(clamp(floor(cell), vec3(0.0), vec3(float(gcc.grid.numberOfDivisions - 1))));
 
-    uint gridIndex = (inGridPos.x * sic.grid.numberOfDivisions * sic.grid.numberOfDivisions) + (inGridPos.y * sic.grid.numberOfDivisions) + inGridPos.z;
+    uint gridIndex = (inGridPos.x * gcc.grid.numberOfDivisions * gcc.grid.numberOfDivisions) + (inGridPos.y * gcc.grid.numberOfDivisions) + inGridPos.z;
   
     uint lightOffsets =  texelFetch(globalLightOffsets, int(gridIndex)).r;
     uint lightCounts =  texelFetch(globalLightCounts, int(gridIndex)).r;
@@ -312,7 +312,7 @@ float GetPixelBlendWeight(BlendDetails details, uint textureIndex)
             ret = float(handOrFact) / float(BLEND_DETAILS_HANDLE_OR_FACTOR_MAX);
             break;
         case BlendMap:
-            ret = texture(sampler2D(Textures[handOrFact], samplerLinear), texCoords[textureIndex]).r;
+            ret = texture(sampler2D(globalImageTextures[handOrFact], globalSamplerLinear), texCoords[textureIndex]).r;
             break;
         default:
             break;
@@ -331,7 +331,7 @@ void main()
 
     uint materialCount = GET_MESH_RENDERABLE_MATERIAL_COUNT(materialStartBlendLayerStartMaterialCount);
 
-    mat3 normalMatrix = mat3(globalMats[1].matrices[renderableIndex]);
+    mat3 normalMatrix = mat3(mgrta[1].matrices[renderableIndex]);
 
     uint textureIndex = 0;
 
@@ -345,9 +345,9 @@ void main()
 
         uint blendIndex = uint(texelFetch(globalBlendIndices, int(blendStart + i)).r);
 
-        Material mat = mats.matsData[materialIndex];
+        Material mat = mb.mData[materialIndex];
 
-        BlendDetails details = blends.details[blendIndex];
+        BlendDetails details = bb.details[blendIndex];
 
         PixelColorData colorData = ZeroColorData();
 
@@ -358,34 +358,34 @@ void main()
         colorData.emissive = mat.emissive.xyz;
         colorData.shininess = mat.specular.w;
 
-        uint packedMaterialFlagsTextureCountAndStart = floatBitsToUint(mat.albedoColor.w);
+        uint packedMaterialFlacDataTextureCountAndStart = floatBitsToUint(mat.albedoColor.w);
 
-        uint textureStart = GET_MATERIAL_TEXTURE_OFFSET(packedMaterialFlagsTextureCountAndStart);
+        uint textureStart = GET_MATERIAL_TEXTURE_OFFSET(packedMaterialFlacDataTextureCountAndStart);
 
-        uint materialFlags = GET_MATERIAL_FLAGS(packedMaterialFlagsTextureCountAndStart);
+        uint materialFlacData = GET_MATERIAL_FLAGS(packedMaterialFlacDataTextureCountAndStart);
 
-        uint textureCount = 0; //GET_MATERIAL_TEXTURE_COUNT(packedMaterialFlagsTextureCountAndStart);
+        uint textureCount = 0; //GET_MATERIAL_TEXTURE_COUNT(packedMaterialFlacDataTextureCountAndStart);
         
-        if ((materialFlags & ALBEDOMAPPED) == ALBEDOMAPPED)
+        if ((materialFlacData & ALBEDOMAPPED) == ALBEDOMAPPED)
         {
-           colorData.diffuse *= texture(sampler2D(Textures[textureStart + (textureCount++)], samplerLinear), texCoords[textureIndex++]).rgb;
+           colorData.diffuse *= texture(sampler2D(globalImageTextures[textureStart + (textureCount++)], globalSamplerLinear), texCoords[textureIndex++]).rgb;
         }
     
-        if ((materialFlags & WORLDNORMALMAPPED) == WORLDNORMALMAPPED)
+        if ((materialFlacData & WORLDNORMALMAPPED) == WORLDNORMALMAPPED)
         {
-            vec3 normal = texture(sampler2D(Textures[textureStart + (textureCount++)], samplerLinear), texCoords[textureIndex++]).rgb;
+            vec3 normal = texture(sampler2D(globalImageTextures[textureStart + (textureCount++)], globalSamplerLinear), texCoords[textureIndex++]).rgb;
 
             colorData.normal = normalMatrix * (2.0 * normal.xyz - 1.0);
 
             lightAffected = true;
         } 
-        else if ((materialFlags & VERTEXNORMAL) == VERTEXNORMAL)
+        else if ((materialFlacData & VERTEXNORMAL) == VERTEXNORMAL)
         {
             colorData.normal = inNormal;
 
             lightAffected = true;
         }
-        else if ((materialFlags & TANGENTNORMALMAPPED) == TANGENTNORMALMAPPED)
+        else if ((materialFlacData & TANGENTNORMALMAPPED) == TANGENTNORMALMAPPED)
         {
             vec3 N = normalize(inNormal);
             vec3 T = normalize(inTangent.xyz);
@@ -395,7 +395,7 @@ void main()
 
             mat3 TBN = mat3(T, B, N);
 
-            vec3 normal = texture(sampler2D(Textures[textureStart + (textureCount++)], samplerLinear), texCoords[textureIndex++]).rgb;
+            vec3 normal = texture(sampler2D(globalImageTextures[textureStart + (textureCount++)], globalSamplerLinear), texCoords[textureIndex++]).rgb;
 
             colorData.normal = TBN * (2.0 * normal.xyz - 1.0);
 

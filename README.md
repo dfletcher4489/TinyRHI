@@ -194,3 +194,5 @@ This project uses the following third-party code:
 | Library | Purpose | License |
 |---|---|---|
 | [s3tc-dxt-decompression](https://github.com/Benjamin-Dobell/s3tc-dxt-decompression) | DXT1/DXT5 texture decompression routines | MIT |
+| [shaderc and glslc](https://github.com/google/shaderc) | glsl compiler both offline and runtime | Apache |
+| [Vulkan](https://vulkan.org) | Graphics API | unlicensed |

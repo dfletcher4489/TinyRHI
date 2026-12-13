@@ -1,5 +1,5 @@
 #pragma once
-#if defined(_WIN32) || defined(_WIN64)
+#if defined(_WIN64)
 #include "WinOSWindow.h"
 #elif defined(__linux__)
 #include "LinuxOSWindow.h"
@@ -13,13 +13,13 @@ struct WindowManager
 
 	void GetWindowSize(int* width, int* height);
 
-	int CreateMainWindow(int width, int height, const char* name, int nameLength);
+	int CreateMainWindow(int width, int height, const char* title);
 
 	int PollEvents();
 
 	void GetInternalData(OSWindowInternalData* data);
 
-	void SetWindowTitle(StringView text);
+	void SetWindowTitle(StringView title);
 
 	OSWindow windowData;
 

@@ -154,11 +154,11 @@ void RenderInstance::CreateRenderInstance(RenderInstanceCreateInfo* info, Alloca
 		updateCommandBuffers[i] = new (updateCommandBuffers[i]) SlabAllocator(AllocateFromStorageAllocator(info->commandBuffersSize, 32), info->commandBuffersSize, updateName, internalRendererLogger);
 	}
 
-	int driverHostLinkedSize = driverHostMemoryUpdater.GetSize(info->numberOfDriverHostAllocations);
-	int commandLinkedSize = transferCommandPool.GetSize(info->numberOfTransferCommandAllocations);
-	int resourceUpdateLinkedSize = descriptorUpdatePool.GetSize(info->numberOfResourceUpdateAllocations);
-	int driverDeviceLinkedSize = driverDeviceMemoryUpdater.GetSize(info->numberOfDriverDeviceAllocations);
-	int imageMemoryLinkedSize = imageMemoryUpdateManager.GetSize(info->numberOfImageMemoryAllocations);
+	size_t driverHostLinkedSize = driverHostMemoryUpdater.GetSize(info->numberOfDriverHostAllocations);
+	size_t commandLinkedSize = transferCommandPool.GetSize(info->numberOfTransferCommandAllocations);
+	size_t resourceUpdateLinkedSize = descriptorUpdatePool.GetSize(info->numberOfResourceUpdateAllocations);
+	size_t driverDeviceLinkedSize = driverDeviceMemoryUpdater.GetSize(info->numberOfDriverDeviceAllocations);
+	size_t imageMemoryLinkedSize = imageMemoryUpdateManager.GetSize(info->numberOfImageMemoryAllocations);
 
 	driverHostMemoryUpdater.AllocateList(AllocateFromStorageAllocator(driverHostLinkedSize, alignof(uintptr_t)), driverHostLinkedSize);
 	transferCommandPool.AllocateList(AllocateFromStorageAllocator(commandLinkedSize, alignof(uintptr_t)), commandLinkedSize);
@@ -1618,7 +1618,7 @@ int RenderInstance::CreateShaderResourceMap(RHIDevice* device, ShaderGraph* grap
 
 void RenderInstance::UploadHostTransfers(CommandRecorder* recorder)
 {
-	int memCount = driverHostMemoryUpdater.linkCount;
+	uint32_t memCount = driverHostMemoryUpdater.linkCount;
 
 	if (!memCount) return;
 
@@ -1713,7 +1713,7 @@ void RenderInstance::UploadHostTransfers(CommandRecorder* recorder)
 
 void RenderInstance::UploadDescriptorsUpdates(CommandRecorder* recorder)
 {
-	int memCount = descriptorUpdatePool.linkCount;
+	uint32_t memCount = descriptorUpdatePool.linkCount;
 
 	if (!memCount) return;
 
@@ -2044,7 +2044,7 @@ void RenderInstance::UploadDescriptorsUpdates(CommandRecorder* recorder)
 
 void RenderInstance::UploadImageMemoryTransfers(CommandRecorder* recorder)
 {
-	int memCount = imageMemoryUpdateManager.linkCount;
+	uint32_t memCount = imageMemoryUpdateManager.linkCount;
 
 	if (!memCount) return;
 
@@ -2058,7 +2058,7 @@ void RenderInstance::UploadImageMemoryTransfers(CommandRecorder* recorder)
 
 	while (link >= 0)
 	{
-		link = imageMemoryUpdateManager.PopLink(&regions[regionCount++], link);
+		link = imageMemoryUpdateManager.PopLink(&regions[regionCount++], link, nullptr);
 	}
 
 	for (int i = 0; i < regionCount; i++)
@@ -2159,7 +2159,7 @@ void RenderInstance::UploadImageMemoryTransfers(CommandRecorder* recorder)
 
 void RenderInstance::UploadDeviceLocalTransfers(CommandRecorder* recorder)
 {
-	int memCount = driverDeviceMemoryUpdater.linkCount;
+	uint32_t memCount = driverDeviceMemoryUpdater.linkCount;
 
 	if (!memCount) return;
 
@@ -2249,7 +2249,7 @@ void RenderInstance::UploadDeviceLocalTransfers(CommandRecorder* recorder)
 
 void RenderInstance::InvokeTransferCommands(CommandRecorder* recorder)
 {
-	int memCount = transferCommandPool.linkCount;
+	uint32_t memCount = transferCommandPool.linkCount;
 
 	if (!memCount) return;
 	
@@ -6578,4 +6578,404 @@ void RenderInstance::CleanInitializeRenderTargetInfo(RenderTargetInfo* info)
 void RenderInstance::CleanInitializeRenderPass(RenderOldStyleVulkanRenderPassInfo* info)
 {
 	*info = {};
+}
+
+int MemoryDriverTransferPool::Create(void* data, int size, AllocationInstanceIndex& allocationIndex, int allocOffset, int copies)
+{
+	int link = Find(allocationIndex, allocOffset);
+
+	BufferMemoryTransferRegion* region = nullptr;
+
+	if (link < 0)
+	{
+		int regionAlloc = AllocSlot();
+
+		if (regionAlloc < 0) return -1;
+
+		region = &transferRegions[regionAlloc];
+
+		regionLinks[regionAlloc] = -1;
+
+		region->allocationIndex = allocationIndex;
+		region->allocoffset = allocOffset;
+		region->size = size;
+		region->data = data;
+
+		Insert(regionAlloc);
+	}
+	else
+	{
+		region = &transferRegions[link];
+		region->data = data;
+		region->allocoffset = allocOffset;
+		region->size = size;
+	}
+
+	region->copyCount = copies;
+
+	return 0;
+}
+
+void MemoryDriverTransferPool::Insert(int newlink)
+{
+	int* test = &linkHead;
+	
+	while ((*test >= 0) && (transferRegions[(*test)].allocationIndex <= transferRegions[newlink].allocationIndex))
+	{
+		test = &(regionLinks[(*test)]);
+	}
+	
+	regionLinks[newlink] = *test;
+	*test = newlink;
+}
+
+int MemoryDriverTransferPool::Find(AllocationInstanceIndex& allocationIndex, int offset)
+{
+	int link = linkHead;
+	
+	while (link >= 0 && (transferRegions[link].allocationIndex != allocationIndex || transferRegions[link].allocoffset != offset))
+	{
+		link = regionLinks[link];
+	}
+
+	return (link);
+}
+
+int MemoryDriverTransferPool::PopLink(BufferMemoryTransferRegion* outputRegion, int link, int** popprev)
+{
+	if (link < 0 || link >= ddsRegionSize) return -1;
+	outputRegion->allocationIndex = transferRegions[link].allocationIndex;
+	outputRegion->size = transferRegions[link].size;
+	outputRegion->copyCount = transferRegions[link].copyCount;
+	outputRegion->data = transferRegions[link].data;
+	outputRegion->allocoffset = transferRegions[link].allocoffset;
+	
+	int linkRet = regionLinks[link];
+	
+	if (transferRegions[link].copyCount > 1)
+	{
+		transferRegions[link].copyCount--;
+		*popprev = &regionLinks[link];
+	}
+	else
+	{
+		*(*popprev) = linkRet;
+		FreeSlot(link);
+		transferRegions[link].allocationIndex = -1;
+		transferRegions[link].size = 0;
+		transferRegions[link].copyCount = -1;
+		transferRegions[link].allocoffset = -1;
+		transferRegions[link].data = nullptr;
+	}
+
+	return linkRet;
+}
+
+int TransferCommandsPool::Create(AllocationInstanceIndex& allocationIndex, int size, int allocOffset, uint32_t fillValue, int copies)
+{
+	int link = Find(allocationIndex, allocOffset);
+	TransferCommand* region = nullptr;
+
+	if (link < 0)
+	{
+		int slot = AllocSlot();
+		if (slot < 0) return -1;
+
+		region = &transferRegions[slot];
+
+		region->allocationIndex = allocationIndex;
+		region->offset = allocOffset;
+		region->size = size;
+		region->fillVal = fillValue;
+
+		Insert(slot);
+	}
+	else
+	{
+		region = &transferRegions[link];
+		region->fillVal = fillValue;
+		region->offset = allocOffset;
+		region->size = size;
+	}
+
+	region->copycount = copies;
+
+	return 0;
+}
+
+void TransferCommandsPool::Insert(int newlink)
+{
+	int* test = &linkHead;
+
+	while (*test >= 0)
+	{
+		test = &(regionLinks[*test]);
+	}
+
+	regionLinks[newlink] = *test;
+	*test = newlink;
+}
+
+int TransferCommandsPool::Find(AllocationInstanceIndex& allocationIndex, int offset)
+{
+	int link = linkHead;
+	
+	while ((link >= 0) && (transferRegions[link].allocationIndex != allocationIndex || transferRegions[link].offset != offset))
+	{
+		link = regionLinks[link];
+	}
+
+	return link;
+}
+
+int TransferCommandsPool::PopLink(TransferCommand* outputRegion, int link, int** popprev)
+{
+	if (link < 0 || link >= ddsRegionSize) return -1;
+
+	outputRegion->allocationIndex = transferRegions[link].allocationIndex;
+	outputRegion->size = transferRegions[link].size;
+	outputRegion->copycount = transferRegions[link].copycount;
+	outputRegion->fillVal = transferRegions[link].fillVal;
+	outputRegion->offset = transferRegions[link].offset;
+
+	int linkRet = regionLinks[link];
+
+	if (transferRegions[link].copycount > 1)
+	{
+		transferRegions[link].copycount--;
+		*popprev = &regionLinks[link];
+	}
+	else
+	{
+		*(*popprev) = linkRet;
+
+		FreeSlot(link);
+
+		TransferCommand* region = &transferRegions[link];
+
+		region->allocationIndex = -1;
+		region->size = 0;
+		region->copycount = -1;
+		region->offset = -1;
+		region->fillVal = 0;
+	}
+
+	return linkRet;
+}
+
+int ImageMemoryUpdateManager::Create(void* data, TextureIndex textureIndex, size_t totalSize, int width, int height, int mipLevels, int layerCount, int mipStart, int layerStart, ImageViewAspectMask mask)
+{
+	int link = Find(textureIndex);
+	TextureMemoryRegion* region = nullptr;
+
+	if (link >= 0) return -1;
+
+	int regionAlloc = AllocSlot();
+
+	if (regionAlloc < 0) return -1;
+
+	region = &transferRegions[regionAlloc];
+
+	regionLinks[regionAlloc] = -1;
+
+	region->textureMemoryHandlingFlags = TEXTURE_RAW_MEMORY_TYPE;
+	region->uploaderContext.imageMemory.data = data;
+	region->height = height;
+	region->width = width;
+	region->uploaderContext.imageMemory.totalSize = totalSize;
+	region->mipLevels = mipLevels;
+	region->textureIndex = textureIndex;
+	region->uploaderContext.imageMemory.currentPointerUpdate = 0;
+	region->layerCount = layerCount;
+	region->mipStart = mipStart;
+	region->layerStart = layerStart;
+	region->transferMask = mask;
+
+	Insert(regionAlloc);
+
+	return 0;
+}
+
+int ImageMemoryUpdateManager::Create(TextureIndex textureIndex, OSFileHandle fileHandle, int width, int height, int mipLevels, int layerCount, int mipStart, int layerStart, ImageViewAspectMask mask)
+{
+	int link = Find(textureIndex);
+	TextureMemoryRegion* region = nullptr;
+
+	if (link >= 0) return -1;
+
+	int regionAlloc = AllocSlot();
+
+	if (regionAlloc < 0) return -1;
+
+	region = &transferRegions[regionAlloc];
+
+	regionLinks[regionAlloc] = -1;
+
+	region->textureMemoryHandlingFlags = TEXTURE_FILE_MEMORY_TYPE;
+	region->uploaderContext.imageFile.fileHandle = fileHandle;
+	region->height = height;
+	region->width = width;
+	region->mipLevels = mipLevels;
+	region->textureIndex = textureIndex;
+	region->layerCount = layerCount;
+	region->mipStart = mipStart;
+	region->layerStart = layerStart;
+	region->transferMask = mask;
+
+	Insert(regionAlloc);
+
+	return 0;
+}
+
+void ImageMemoryUpdateManager::Insert(int newlink)
+{
+	regionLinks[newlink] = linkHead;
+	linkHead = newlink;
+}
+
+int ImageMemoryUpdateManager::Find(TextureIndex textureIndex)
+{
+	return (-1);
+}
+
+int ImageMemoryUpdateManager::PopLink(TextureMemoryRegion* outputRegion, int link, int** popprev)
+{
+	if (link < 0 || link >= ddsRegionSize)
+		return -1;
+
+	int regionIndex = link;
+	TextureMemoryRegion* src = &transferRegions[regionIndex];
+
+	if (src->textureMemoryHandlingFlags & TEXTURE_RAW_MEMORY_TYPE)
+	{
+		outputRegion->uploaderContext.imageMemory.data = src->uploaderContext.imageMemory.data;
+		outputRegion->uploaderContext.imageMemory.totalSize = src->uploaderContext.imageMemory.totalSize;
+		outputRegion->uploaderContext.imageMemory.currentPointerUpdate = src->uploaderContext.imageMemory.currentPointerUpdate;
+	}
+	else if (src->textureMemoryHandlingFlags & TEXTURE_FILE_MEMORY_TYPE)
+	{
+		outputRegion->uploaderContext.imageFile.fileHandle = src->uploaderContext.imageFile.fileHandle;
+	}
+
+	outputRegion->textureMemoryHandlingFlags = src->textureMemoryHandlingFlags;
+	outputRegion->textureIndex = src->textureIndex;
+	outputRegion->width = src->width;
+	outputRegion->height = src->height;
+	outputRegion->mipLevels = src->mipLevels;
+
+	outputRegion->layerCount = src->layerCount;
+	outputRegion->transferMask = src->transferMask;
+	outputRegion->mipStart = src->mipStart;
+	outputRegion->layerStart = src->layerStart;
+
+	int linkRet = regionLinks[link];
+
+	FreeSlot(link);
+
+	src->uploaderContext.imageMemory.data = nullptr;
+	src->uploaderContext.imageMemory.totalSize = 0;
+	src->uploaderContext.imageMemory.currentPointerUpdate = 0;
+	src->textureIndex = 0;
+	src->width = 0;
+	src->height = 0;
+	src->mipLevels = 0;
+	src->layerCount = -1;
+	src->layerStart = -1;
+	src->mipStart = -1;
+	src->transferMask = 0;
+
+	return linkRet;
+}
+
+int ShaderResourceUpdatePool::Create(ShaderResourceManagerIndex descriptorManagerIndex, DescriptorSetInstanceIndex descriptorid, int bindingindex, ShaderResourceType type, void* data, int cachedDataSize, int copies)
+{
+	ShaderResourceUpdate* region = nullptr;
+
+	int regionAlloc = AllocSlot();
+
+	if (regionAlloc < 0) return -1;
+
+	region = &transferRegions[regionAlloc];
+
+	region->descriptorManagerIndex = descriptorManagerIndex;
+	region->data = data;
+	region->dataSize = cachedDataSize;
+	region->descriptorSet = descriptorid;
+	region->bindingIndex = bindingindex;
+	region->type = type;
+	region->copyCount = copies;
+
+	regionLinks[regionAlloc] = -1;
+
+	Insert(regionAlloc);
+
+	return 0;
+}
+
+void ShaderResourceUpdatePool::Insert(int index)
+{
+	DescriptorSetInstanceIndex newid = transferRegions[index].descriptorSet;
+	int newbindingindex = transferRegions[index].bindingIndex;
+	int* test = &linkHead;
+
+	while ((*test >= 0) && (transferRegions[(*test)].descriptorSet <= newid))
+	{
+		if (transferRegions[(*test)].bindingIndex < newbindingindex)
+			break;
+		test = &(regionLinks[(*test)]);
+	}
+
+	regionLinks[index] = *test;
+	*test = index;
+}
+
+int ShaderResourceUpdatePool::Find(DescriptorSetInstanceIndex descriptor, int bindingindex)
+{
+	int link = linkHead;
+
+	while ((link >= 0) && ((transferRegions[link].descriptorSet != descriptor) || (transferRegions[link].bindingIndex != bindingindex)))
+	{
+		link = regionLinks[link];
+	}
+
+	return (link);
+}
+
+int ShaderResourceUpdatePool::PopLink(ShaderResourceUpdate* outputRegion, int link, int** popprev)
+{
+	if (link < 0 || link >= ddsRegionSize) return -1;
+
+	ShaderResourceUpdate* region = &transferRegions[link];
+
+	outputRegion->type = region->type;
+	outputRegion->descriptorSet = region->descriptorSet;
+	outputRegion->bindingIndex = region->bindingIndex;
+	outputRegion->copyCount = region->copyCount;
+	outputRegion->dataSize = region->dataSize;
+	outputRegion->data = region->data;
+	outputRegion->descriptorManagerIndex = region->descriptorManagerIndex;
+
+	int linkRet = regionLinks[link];
+
+	if (region->copyCount > 1)
+	{
+		region->copyCount--;
+		*popprev = &regionLinks[link];
+	}
+	else
+	{
+		*(*popprev) = linkRet;
+
+		FreeSlot(link);
+		
+		region->bindingIndex = -1;
+		region->copyCount = -1;
+		region->data = nullptr;
+		region->descriptorSet = -1;
+		region->type = ShaderResourceType::INVALID_SHADER_RESOURCE;
+		region->dataSize = -1;
+		region->descriptorManagerIndex = -1;
+	}
+
+	return linkRet;
 }

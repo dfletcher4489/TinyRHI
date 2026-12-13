@@ -4577,7 +4577,7 @@ int ApplicationLoop::InitializeRuntime()
 
 	OSWindowSeedEventBuffer(&mainWindow.windowData, MainWindowEventBuffer, sizeof(MainWindowEventBuffer));
 
-	mainWindow.CreateMainWindow(800, 600, "SMB Reader", 0);
+	mainWindow.CreateMainWindow(800, 600, "SMB Reader");
 
 	RenderInstanceCreateInfo riCreateInfo{};
 	riCreateInfo.maxAttachmentGraphTemplates = mainLayoutAttachments.size();

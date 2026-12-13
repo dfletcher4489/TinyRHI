@@ -5,8 +5,6 @@
 #include "CommonRenderTypes.h"
 #include "math/MathTypes.h"
 
-#include "OSFile.h"
-
 #include <stdint.h>
 
 #define MAX_MODEL_LOADING_TEXTURES 32

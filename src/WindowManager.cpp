@@ -11,9 +11,9 @@ void WindowManager::GetWindowSize(int* width, int* height)
     *height = windowKeyData.height;
 }
 
-int WindowManager::CreateMainWindow(int width, int height, const char* name, int nameLength)
+int WindowManager::CreateMainWindow(int width, int height, const char* title)
 {
-    int ret = OSCreateWindow(name, width, height, &windowData);
+    int ret = OSCreateWindow(title, width, height, &windowData);
 
     return ret;
 }
@@ -28,7 +28,7 @@ void WindowManager::GetInternalData(OSWindowInternalData* data)
    OSWindowGetInternalData(&windowData, data);
 }
 
-void WindowManager::SetWindowTitle(StringView text)
+void WindowManager::SetWindowTitle(StringView title)
 {
-    OSWindowSetText(&windowData, text.stringData);
+    OSWindowSetText(&windowData, title.stringData);
 }

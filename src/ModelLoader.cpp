@@ -1,5 +1,7 @@
 #include "ModelLoader.h"
 
+#include "json/JSON.h"
+
 #include <array>
 
 #include <ctype.h>
@@ -8,81 +10,6 @@
 #define GLB_MAGIC 1179937895 // "glTF"
 #define GLB_JSON_CHUNK 1313821514 // "JSON"
 #define GLB_BINARY_CHUNK 5130562 // "BIN\0"
-
-struct GLBHeader
-{
-	uint32_t magic;
-	uint32_t version;
-	uint32_t length;
-};
-
-struct GLBChunkHeader
-{
-	uint32_t chunkLength;
-	uint32_t chunkType;
-};
-
-struct GLBCursor
-{
-	char fetchedData[512];
-	OSFileHandle* glbFile;
-	int fetchIter;
-	int fetchSize;
-};
-
-#define JSON_MAX_STRING_INPUT 260
-
-enum JSONType
-{
-	START_OBJECT = 1,
-	END_OBJECT = 2,
-	START_OF_ARRAY = 4,
-	END_OF_ARRAY = 8,
-	KEY = 16,
-	VALUE = 32,
-	INTEGER_TYPE = 64,
-	FLOAT_TYPE = 128,
-	BOOLEAN_FALSE = 256,
-	BOOLEAN_TRUE = 512,
-	NULL_TYPE = 1024
-};
-
-struct JSONStringView
-{
-	char text[JSON_MAX_STRING_INPUT];
-	int charLength;
-};
-
-union JSONParseNumericType
-{
-	double f;
-	int64_t i;
-};
-
-struct JSONToken
-{
-	uint32_t type;
-	uint32_t hashCode;
-	StringView view;
-	JSONParseNumericType numericType;
-	JSONToken* prev;
-	JSONToken* next;
-};
-
-struct JSONParseCreateNumberFSM
-{
-	int64_t currentNumber = 0;
-	double currentMultiplicand = 0.1;
-	double currentFloat = 0.0;
-	bool parsingNumber = false;
-	bool isNegative = false;
-};
-
-struct JSONParseTraversalFSM
-{
-	JSONToken head{};
-	JSONToken* traversalPrev = &head;
-};
 
 #define MAX_GLTF_SCENES 4
 #define MAX_GLTF_SCENE_NODES 4
@@ -101,6 +28,19 @@ enum GLTFBufferViewTarget
 {
 	ARRAY_BUFFER = 1,
 	ELEMENT_ARRAY_BUFFER = 2,
+};
+
+struct GLBHeader
+{
+	uint32_t magic;
+	uint32_t version;
+	uint32_t length;
+};
+
+struct GLBChunkHeader
+{
+	uint32_t chunkLength;
+	uint32_t chunkType;
 };
 
 struct GLTFBufferView
@@ -153,30 +93,8 @@ struct GLTFRoot
 	uint32_t glbBufferOffset;
 };
 
-static constexpr uint32_t hash(const char* str)
-{
-	uint32_t hash = 5381;
-	int c;
-
-	while (c = *str++) {
-		if (((c - 'A') >= 0 && (c - 'Z') <= 0) || ((c - 'a') >= 0 && (c - 'z') <= 0) || ((c - '0') >= 0 && (c - '9') <= 0))
-			hash = ((hash << 5) + hash) + c; /* hash * 33 + c */
-	}
-
-	return hash;
-}
-
-static int JSONParseReadAndHashString(GLBCursor* cursor, uint32_t* hashCode, JSONStringView* strView);
-static int GLBCursorRead(GLBCursor* cursor, uint32_t cursorReadSize, char* buffer);
-static int GLBCursorSeek(GLBCursor* cursor, uint64_t cursorSeekPosition);
-static int GLBCursorCheckIfInRange(GLBCursor* cursor, uint64_t position);
-static JSONToken* JSONParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch, int* errorCode);
-static void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONToken* element);
-static void JSONParseAddNewItem(JSONParseTraversalFSM* fsm, JSONToken* newItem, uint32_t type, uint32_t hash, JSONParseNumericType numeric);
-static void JSONParsePrintType(uint32_t type);
-
-static int LoadGLBData(GLBCursor* cursor, GLTFRoot* root);
-static int LoadGLBMeshes(GLBCursor* cursor, ModelData* outData, GLTFRoot* root, Allocator* scratch);
+static int LoadGLBData(FileCursor* cursor, GLTFRoot* root);
+static int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRoot* root, Allocator* scratch);
 
 static int ReadGLBParsedJSON(JSONToken* head, GLTFRoot* root);
 
@@ -204,7 +122,7 @@ int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** m
 
 	JSONToken* head = nullptr;
 
-	GLBCursor cursor;
+	FileCursor cursor;
 
 	ModelData* outPtr = nullptr;
 
@@ -215,11 +133,11 @@ int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** m
 		return -1;
 	}
 
-	cursor.glbFile = &handle;
+	cursor.file = &handle;
 	cursor.fetchIter = 0;
 	cursor.fetchSize = 0;
 
-	returnCode = GLBCursorRead(&cursor, sizeof(GLBHeader), (char*)&header);
+	returnCode = FileCursorRead(&cursor, sizeof(GLBHeader), (char*)&header);
 
 	if (returnCode < 0 || header.magic != GLB_MAGIC)
 	{
@@ -230,7 +148,7 @@ int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** m
 
 	while (binaryCount)
 	{
-		returnCode = GLBCursorRead(&cursor, sizeof(GLBChunkHeader), (char*)&currentHeader);
+		returnCode = FileCursorRead(&cursor, sizeof(GLBChunkHeader), (char*)&currentHeader);
 
 		if (returnCode < 0 || !currentHeader.chunkLength)
 		{
@@ -243,7 +161,8 @@ int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** m
 		{
 		case GLB_JSON_CHUNK:
 		{
-			head = JSONParseGLB(&cursor, currentHeader.chunkLength, scratchAllocator, &returnCode);
+			head = JSONParseFile(&cursor, currentHeader.chunkLength, scratchAllocator, &returnCode);
+			
 			if (!returnCode)
 			{
 				returnCode = ReadGLBParsedJSON(head, &root);
@@ -285,231 +204,6 @@ cleanup:
 	return returnCode;
 }
 
-JSONToken* JSONParseGLB(GLBCursor* cursor, uint32_t chunkSize, Allocator* scratch, int* errorCode)
-{
-	int cursorReadErr = 0;
-
-	uint32_t start = cursor->glbFile->filePointer - (cursor->fetchSize - cursor->fetchIter);
-
-	uint32_t currPtr = start;
-
-	uint32_t end = (start + chunkSize) - 1;
-
-	uint32_t type = 0;
-
-	uint32_t hashcode = 0;
-
-	JSONParseCreateNumberFSM createNumberFSM{};
-
-	JSONParseTraversalFSM traversalFSM{};
-
-	JSONStringView view{};
-
-	char scratchString[5]{};
-
-	while (end >= currPtr)
-	{
-		char idiom = 0;
-
-		cursorReadErr = GLBCursorRead(cursor, sizeof(char), &idiom);
-
-		if (cursorReadErr < 0)
-		{
-			break;
-		}
-
-		switch (idiom)
-		{
-		case '{':
-		{
-			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
-
-			type = START_OBJECT;
-
-			if (traversalFSM.traversalPrev->type & KEY)
-			{
-				type |= VALUE;
-			}
-
-			JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
-
-			break;
-		}
-		case '}':
-		{
-			JSONParseCreateNumber(&createNumberFSM, traversalFSM.traversalPrev);
-
-			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
-
-			type = END_OBJECT;
-
-			JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
-
-			break;
-		}
-		case ':':
-		{
-			traversalFSM.traversalPrev->type |= KEY;
-			traversalFSM.traversalPrev->type &= ~VALUE;
-			break;
-		}
-		case ',':
-		{
-			JSONParseCreateNumber(&createNumberFSM, traversalFSM.traversalPrev);
-			break;
-		}
-		case '[':
-		{
-			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
-
-			type = START_OF_ARRAY | VALUE;
-
-			JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
-
-			break;
-		}
-		case ']':
-		{
-			JSONParseCreateNumber(&createNumberFSM, traversalFSM.traversalPrev);
-
-			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
-
-			type = END_OF_ARRAY;
-
-			JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
-
-			break;
-		}
-		case '\"':
-		{
-			JSONParseReadAndHashString(cursor, &hashcode, &view);
-
-			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
-
-			type = VALUE;
-
-			char* strData = (char*)scratch->Allocate(sizeof(char) * view.charLength);
-
-			memcpy(strData, view.text, view.charLength);
-
-			newItem->view.charCount = view.charLength;
-			newItem->view.stringData = strData;
-
-			JSONParseAddNewItem(&traversalFSM, newItem, type, hashcode, JSONParseNumericType{ 0 });
-
-			break;
-		}
-		case '-':
-		{
-			createNumberFSM.isNegative = true;
-			break;
-		}
-		case '.':
-		{
-			if (!createNumberFSM.parsingNumber)
-			{
-				JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
-
-				type = FLOAT_TYPE | VALUE;
-
-				JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
-			}
-			else
-			{
-				traversalFSM.traversalPrev->type &= ~INTEGER_TYPE;
-				traversalFSM.traversalPrev->type |= FLOAT_TYPE;
-			}
-
-			createNumberFSM.parsingNumber = true;
-
-			break;
-		}
-		/*
-		case 'e':
-		{
-			if (createNumberFSM.parsingNumber)
-			{
-				traversalFSM.traversalPrev->type &= ~INTEGER_TYPE;
-				traversalFSM.traversalPrev->type |= FLOAT_TYPE;
-			}
-			break;
-		}
-		case 't':
-		{
-			break;
-		}
-		case 'f':
-		{
-			break;
-		}
-		case 'n':
-		{
-			break;
-		}
-		*/
-		default:
-		{
-			if (isdigit((int)idiom))
-			{
-				if (!createNumberFSM.parsingNumber)
-				{
-					JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
-
-					type = INTEGER_TYPE | VALUE;
-
-					JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
-				}
-
-				createNumberFSM.parsingNumber = true;
-
-				if (traversalFSM.traversalPrev->type & INTEGER_TYPE)
-				{
-					createNumberFSM.currentNumber = (createNumberFSM.currentNumber * 10) + (int64_t)(idiom - '0');
-				}
-				else if (traversalFSM.traversalPrev->type & FLOAT_TYPE)
-				{
-					createNumberFSM.currentFloat += (createNumberFSM.currentMultiplicand * (double)(idiom - '0'));
-
-					createNumberFSM.currentMultiplicand /= 10.0;
-				}
-			}
-			break;
-		}
-		}
-
-		currPtr = (cursor->glbFile->filePointer - (cursor->fetchSize - cursor->fetchIter));
-	}
-
-	/*
-	JSONToken* next = traversalFSM.head.next;
-	
-	while (next)
-	{
-		if (next->view.stringData)
-			printf("text: %s\n", next->view.stringData);
-		printf("hash: %u\n", next->hashCode);
-		JSONParsePrintType(next->type);
-
-		if (next->type & INTEGER_TYPE)
-		{
-			printf("ui : %lld\n", next->numericType.i);
-		}
-		else if (next->type & FLOAT_TYPE)
-		{
-			printf("float : %f\n", next->numericType.f);
-		}
-
-		printf("-----------\n");
-
-		next = next->next;
-	}
-	*/
-
-	*errorCode = cursorReadErr;
-	
-	return traversalFSM.head.next;
-}
-
 int ReadGLBParsedJSON(JSONToken* head, GLTFRoot* root)
 {
 	JSONToken* curr = head;
@@ -522,37 +216,37 @@ int ReadGLBParsedJSON(JSONToken* head, GLTFRoot* root)
 		{
 			switch (curr->hashCode)
 			{
-			case hash("scene"):
+			case jsonhash("scene"):
 			{
 				curr = ReadDefaultScene(curr, root);
 				break;
 			}
-			case hash("scenes"):
+			case jsonhash("scenes"):
 			{
 				curr = ReadScenes(curr, root);
 				break;
 			}
-			case hash("nodes"):
+			case jsonhash("nodes"):
 			{
 				curr = ReadNodes(curr, root);
 				break;
 			}
-			case hash("meshes"):
+			case jsonhash("meshes"):
 			{
 				curr = ReadMeshes(curr, root);
 				break;
 			}
-			case hash("accessors"):
+			case jsonhash("accessors"):
 			{
 				curr = ReadAccessors(curr, root);
 				break;
 			}
-			case hash("bufferViews"):
+			case jsonhash("bufferViews"):
 			{
 				curr = ReadBufferViews(curr, root);
 				break;
 			}
-			case hash("buffers"):
+			case jsonhash("buffers"):
 			{
 				curr = ReadBuffers(curr, root);
 				break;
@@ -571,7 +265,7 @@ int ReadGLBParsedJSON(JSONToken* head, GLTFRoot* root)
 	return retCode;
 }
 
-int LoadGLBMeshes(GLBCursor* cursor, ModelData* outData, GLTFRoot* root, Allocator* scratch)
+int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRoot* root, Allocator* scratch)
 {
 	uint32_t meshCount = root->meshCount;
 
@@ -730,18 +424,18 @@ int LoadGLBMeshes(GLBCursor* cursor, ModelData* outData, GLTFRoot* root, Allocat
 
 			currOut->vertexAttributes[currAttribute].byteoffset = compByteOffset;
 
-			needSeek = GLBCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
+			needSeek = FileCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
 
 			if (needSeek)
 			{
-				GLBCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
+				FileCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
 			}
 
 			for (uint32_t vertComp = 0; vertComp < accessor->count; vertComp++)
 			{
 				char* outByte = byteAddressBuffer + (vertComp * vertexSize) + compByteOffset;
 
-				GLBCursorRead(cursor, compSize, outByte);
+				FileCursorRead(cursor, compSize, outByte);
 			}
 		}
 
@@ -754,128 +448,27 @@ int LoadGLBMeshes(GLBCursor* cursor, ModelData* outData, GLTFRoot* root, Allocat
 
 		byteAddressBuffer = (char*)outData->indices;
 
-		needSeek = GLBCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
+		needSeek = FileCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
 
 		if (needSeek)
 		{
-			GLBCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
+			FileCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
 		}
 
 		for (uint32_t indexComp = 0; indexComp < accessor->count; indexComp++)
 		{
-			GLBCursorRead(cursor, currOut->indexType, byteAddressBuffer + (indexComp * currOut->indexType));
+			FileCursorRead(cursor, currOut->indexType, byteAddressBuffer + (indexComp * currOut->indexType));
 		}
 	}
 
 	return 0;
 }
 
-int LoadGLBData(GLBCursor* cursor, GLTFRoot* root)
+int LoadGLBData(FileCursor* cursor, GLTFRoot* root)
 {
-	root->glbBufferOffset = cursor->glbFile->filePointer - (cursor->fetchSize - cursor->fetchIter);
+	root->glbBufferOffset = cursor->file->filePointer - (cursor->fetchSize - cursor->fetchIter);
 
 	return 0;
-}
-
-void JSONParseAddNewItem(JSONParseTraversalFSM* fsm, JSONToken* newItem, uint32_t type, uint32_t hash, JSONParseNumericType numeric)
-{
-	newItem->type = type;
-
-	newItem->hashCode = hash;
-
-	newItem->numericType = numeric;
-
-	newItem->next = nullptr;
-
-	newItem->prev = fsm->traversalPrev;
-
-	fsm->traversalPrev->next = newItem;
-
-	fsm->traversalPrev = newItem;
-}
-
-void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONToken* element)
-{
-	if (fsm->parsingNumber)
-	{
-		if (element->type & INTEGER_TYPE)
-		{
-			element->numericType.i = fsm->currentNumber;
-
-			if (fsm->isNegative)
-			{
-				element->numericType.i *= -1;
-			}
-		}
-		else if (element->type & FLOAT_TYPE)
-		{
-			element->numericType.f = (double)fsm->currentNumber + fsm->currentFloat;
-
-			if (fsm->isNegative)
-			{
-				element->numericType.f *= -1.0;
-			}
-		}
-
-		*fsm = {};
-	}
-}
-
-#define MAX_CHECK_FOR_QUOTE 50
-
-int JSONParseReadAndHashString(GLBCursor* cursor, uint32_t* hashCode, JSONStringView* strView)
-{
-	int strCounter = 0;
-
-	int err = 0;
-
-	char c = 0;
-
-	int possibleQuoteIter = 0;
-
-	do
-	{
-		err = GLBCursorRead(cursor, sizeof(char), &c);
-
-		strView->text[strCounter] = c;
-	} while (strView->text[strCounter++] != '\"' && !err && strCounter < JSON_MAX_STRING_INPUT-1);
-
-
-	while (c != '\"' && possibleQuoteIter < MAX_CHECK_FOR_QUOTE && !err)
-	{
-		err = GLBCursorRead(cursor, sizeof(char), &c);
-		possibleQuoteIter++;
-	}
-
-	if (err)
-	{
-		return -1;
-	}
-
-	strView->text[strCounter - 1] = '\0';
-
-	*hashCode = hash(strView->text);
-
-	strView->charLength = strCounter;
-
-	return strCounter;
-}
-
-#define PRINT_TYPE_END_OR_CONT(type, mask) ((type) & ~(mask)) ? "| " : "\n"
-
-void JSONParsePrintType(uint32_t type)
-{
-	if (type & START_OBJECT)		 printf("Start Object %s", PRINT_TYPE_END_OR_CONT(type, END_OBJECT - 1));
-	if (type & END_OBJECT)			 printf("End Object %s", PRINT_TYPE_END_OR_CONT(type, START_OF_ARRAY - 1));
-	if (type & START_OF_ARRAY)		 printf("Start Array %s", PRINT_TYPE_END_OR_CONT(type, END_OF_ARRAY - 1));
-	if (type & END_OF_ARRAY)		 printf("End Array %s", PRINT_TYPE_END_OR_CONT(type, KEY - 1));
-	if (type & KEY)					 printf("Key %s", PRINT_TYPE_END_OR_CONT(type, VALUE - 1));
-	if (type & VALUE)				 printf("Value %s", PRINT_TYPE_END_OR_CONT(type, INTEGER_TYPE - 1));
-	if (type & INTEGER_TYPE)		 printf("Integer\n");
-	else if (type & FLOAT_TYPE)      printf("Float\n");
-	else if (type & BOOLEAN_FALSE)   printf("False\n");
-	else if (type & BOOLEAN_TRUE)    printf("True\n");
-	else if (type & NULL_TYPE)       printf("Null\n");
 }
 
 JSONToken* ReadDefaultScene(JSONToken* head, GLTFRoot* root)
@@ -914,12 +507,12 @@ JSONToken* ReadScenes(JSONToken* head, GLTFRoot* root)
 						{
 							if (head->next)
 							{
-								if (head->hashCode == hash("name"))
+								if (head->hashCode == jsonhash("name"))
 								{
 									root->sceneNames[root->sceneCount] = &head->next->view;
 									head = head->next;
 								}
-								else if (head->hashCode == hash("nodes"))
+								else if (head->hashCode == jsonhash("nodes"))
 								{
 									head = head->next;
 									if (head->type & START_OF_ARRAY)
@@ -977,12 +570,12 @@ JSONToken* ReadNodes(JSONToken* head, GLTFRoot* root)
 						{
 							if (head->next)
 							{
-								if (head->hashCode == hash("name"))
+								if (head->hashCode == jsonhash("name"))
 								{
 									root->nodeNames[root->nodesCount] = &head->next->view;
 									head = head->next;
 								}
-								else if (head->hashCode == hash("mesh"))
+								else if (head->hashCode == jsonhash("mesh"))
 								{
 									root->nodeType[root->nodesCount] = MESH;
 									root->nodeAccessorIndex[root->nodesCount] = head->next->numericType.i;
@@ -1035,7 +628,7 @@ JSONToken* ReadMeshes(JSONToken* head, GLTFRoot* root)
 						{
 							if (head->next)
 							{
-								if (head->hashCode == hash("primitives"))
+								if (head->hashCode == jsonhash("primitives"))
 								{
 									head = head->next;
 
@@ -1055,7 +648,7 @@ JSONToken* ReadMeshes(JSONToken* head, GLTFRoot* root)
 													{
 														if (head->next)
 														{
-															if (head->hashCode == hash("attributes"))
+															if (head->hashCode == jsonhash("attributes"))
 															{
 																head = head->next;
 
@@ -1067,15 +660,15 @@ JSONToken* ReadMeshes(JSONToken* head, GLTFRoot* root)
 																	{
 																		if (head->type & KEY)
 																		{
-																			if (head->hashCode == hash("POSITION"))
+																			if (head->hashCode == jsonhash("POSITION"))
 																			{
 																				currMesh->inputUsages[currMesh->attributeCount] = VertexUsage::POSITION;
 																			}
-																			else if (head->hashCode == hash("NORMAL"))
+																			else if (head->hashCode == jsonhash("NORMAL"))
 																			{
 																				currMesh->inputUsages[currMesh->attributeCount] = VertexUsage::NORMAL;
 																			}
-																			else if (head->hashCode == hash("TEXCOORD_0"))
+																			else if (head->hashCode == jsonhash("TEXCOORD_0"))
 																			{
 																				currMesh->inputUsages[currMesh->attributeCount] = VertexUsage::TEX0;
 																			}
@@ -1094,7 +687,7 @@ JSONToken* ReadMeshes(JSONToken* head, GLTFRoot* root)
 																	}
 																}
 															}
-															else if (head->hashCode == hash("indices"))
+															else if (head->hashCode == jsonhash("indices"))
 															{
 																currMesh->indexAccesor = head->next->numericType.i;
 																head = head->next;
@@ -1166,40 +759,40 @@ JSONToken* ReadAccessors(JSONToken* head, GLTFRoot* root)
 						{
 							switch (head->hashCode)
 							{
-							case hash("bufferView"):
+							case jsonhash("bufferView"):
 							{
 								root->accessors[currAccessor].bufferView = head->next->numericType.i;
 								head = head->next;
 								break;
 							}
-							case hash("componentType"):
+							case jsonhash("componentType"):
 							{
 								root->accessors[currAccessor].componentFormatStride = head->next->numericType.i;
 								head = head->next;
 								break;
 							}
-							case hash("count"):
+							case jsonhash("count"):
 							{
 								root->accessors[currAccessor].count = head->next->numericType.i;
 								head = head->next;
 								break;
 							}
-							case hash("type"):
+							case jsonhash("type"):
 							{
 								head = head->next;
 								switch (head->hashCode)
 								{
-								case hash("VEC3"):
+								case jsonhash("VEC3"):
 								{
 									root->accessors[currAccessor].format = ComponentFormatType::R32G32B32_SFLOAT;
 									break;
 								}
-								case hash("VEC2"):
+								case jsonhash("VEC2"):
 								{
 									root->accessors[currAccessor].format = ComponentFormatType::R32G32_SFLOAT;
 									break;
 								}
-								case hash("SCALAR"):
+								case jsonhash("SCALAR"):
 								{
 									if (root->accessors[currAccessor].componentFormatStride == 5126)
 									{
@@ -1218,7 +811,7 @@ JSONToken* ReadAccessors(JSONToken* head, GLTFRoot* root)
 								}
 								break;
 							}
-							case hash("max"):
+							case jsonhash("max"):
 							{
 								head = head->next;
 								if (head && (head->type & START_OF_ARRAY))
@@ -1279,7 +872,7 @@ JSONToken* ReadAccessors(JSONToken* head, GLTFRoot* root)
 								}
 								break;
 							}
-							case hash("min"):
+							case jsonhash("min"):
 							{
 								head = head->next;
 								if (head && (head->type & START_OF_ARRAY))
@@ -1384,25 +977,25 @@ JSONToken* ReadBufferViews(JSONToken* head, GLTFRoot* root)
 						{
 							switch (head->hashCode)
 							{
-							case hash("buffer"):
+							case jsonhash("buffer"):
 							{
 								root->binaryBufferLocationsPerView[currBufferView] = head->next->numericType.i;
 								head = head->next;
 								break;
 							}
-							case hash("byteLength"):
+							case jsonhash("byteLength"):
 							{
 								root->byteLength[currBufferView] = head->next->numericType.i;
 								head = head->next;
 								break;
 							}
-							case hash("byteOffset"):
+							case jsonhash("byteOffset"):
 							{
 								root->byteOffset[currBufferView] = head->next->numericType.i;
 								head = head->next;
 								break;
 							}
-							case hash("target"):
+							case jsonhash("target"):
 							{
 								if (head->next->numericType.i == 34962)
 								{
@@ -1458,7 +1051,7 @@ JSONToken* ReadBuffers(JSONToken* head, GLTFRoot* root)
 					{
 						if (head->type & KEY)
 						{
-							if (head->hashCode == hash("byteLength"))
+							if (head->hashCode == jsonhash("byteLength"))
 							{
 								root->bufferSizes[currentBuffer] = head->next->numericType.i;
 								head = head->next;
@@ -1484,82 +1077,4 @@ JSONToken* ReadBuffers(JSONToken* head, GLTFRoot* root)
 	}
 
 	return nullptr;
-}
-
-int GLBCursorRead(GLBCursor* cursor, uint32_t cursorReadSize, char* buffer)
-{
-	uint32_t currentHead = 0;
-
-	if (cursorReadSize > sizeof(cursor->fetchedData))
-	{
-		return -1;
-	}
-
-	if (cursor->fetchIter < cursor->fetchSize)
-	{
-		uint32_t currentReadSize = (cursorReadSize <= cursor->fetchSize - cursor->fetchIter) ? cursorReadSize : cursor->fetchSize - cursor->fetchIter;
-
-		memcpy(buffer + currentHead, &cursor->fetchedData[cursor->fetchIter], currentReadSize);
-
-		cursorReadSize -= currentReadSize;
-
-		cursor->fetchIter += currentReadSize;
-
-		currentHead += currentReadSize;
-	}
-
-	if ((cursor->fetchIter + cursorReadSize) > cursor->fetchSize)
-	{
-		int64_t readSize = OSReadFile(cursor->glbFile, sizeof(cursor->fetchedData), cursor->fetchedData);
-
-		if (readSize <= 0)
-		{
-			return -1;
-		}
-
-		cursor->fetchIter = 0;
-		cursor->fetchSize = readSize;
-	}
-
-	if (cursorReadSize)
-	{
-		uint32_t currentReadSize = (cursorReadSize <= cursor->fetchSize - cursor->fetchIter) ? cursorReadSize : cursor->fetchSize - cursor->fetchIter;
-
-		memcpy(buffer + currentHead, &cursor->fetchedData[cursor->fetchIter], currentReadSize);
-
-		cursor->fetchIter += currentReadSize;
-	}
-
-	return 0;
-}
-
-int GLBCursorSeek(GLBCursor* cursor, uint64_t cursorSeekPosition)
-{
-	int retCode = OSSeekFile(cursor->glbFile, cursorSeekPosition, BEGIN);
-
-	if (retCode)
-	{
-		return -1;
-	}
-
-	cursor->fetchSize = 0;
-	cursor->fetchIter = 0;
-
-	return 0;
-}
-
-int GLBCursorCheckIfInRange(GLBCursor* cursor, uint64_t position)
-{
-	uint64_t currentBegin = cursor->glbFile->filePointer - (cursor->fetchSize - cursor->fetchIter);
-
-	if (currentBegin > position || position >= cursor->glbFile->filePointer)
-	{
-		return -1;
-	}
-	else if (currentBegin < position)
-	{
-		cursor->fetchIter += (position - currentBegin);
-	}
-
-	return 0;
 }

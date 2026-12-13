@@ -12,37 +12,37 @@ struct UniformGrid
 	uint numberOfDivisions;
 };
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     UniformGrid grid;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) buffer LightCounts 
+layout(set = 0, binding = 0) buffer globalLightTypeCounts 
 {
 	uint count[];
-} lightCounts;
+} ltc;
 
 layout(set = 0, binding = 1) readonly buffer globalLightStructsBuffer 
 {
     LightSource objects[];
 } lsb;
 
-layout(set = 0, binding = 2) buffer LightAssigns
+layout(set = 0, binding = 2) buffer globalLightPerTypeAssignments
 {
 	uint indices[];
-} lightAssigns[LIGHT_TYPE_COUNT];
+} lpta[LIGHT_TYPE_COUNT];
 
-layout(set = 0, binding = 3) buffer GridOffsets 
+layout(set = 0, binding = 3) buffer globalLightGridOffsets 
 {
 	uint offset[];
-} gridOffsets;
+} lgo;
 
-layout(set = 0, binding = 4, r32ui) uniform uimageBuffer WorldAssignments;
+layout(set = 0, binding = 4, r32ui) uniform uimageBuffer globalLightPerGridAssignments;
 
-layout(set = 0, binding = 5) buffer GridCounts 
+layout(set = 0, binding = 5) buffer globalLightGridCounts
 {
 	uint count[];
-} gridCounts;
+} lgc;
 
 shared uint perGridOffset[32];
 
@@ -63,25 +63,25 @@ void main()
     uint lIndex =  (gl_WorkGroupID.x * gl_WorkGroupSize.x) + gl_LocalInvocationID.x;
     uint lightIndex = (gl_WorkGroupID.y * gl_WorkGroupSize.y) + gl_LocalInvocationID.y;
 
-    uint x = lIndex / (gs.grid.numberOfDivisions*gs.grid.numberOfDivisions);
-    uint y = (lIndex%(gs.grid.numberOfDivisions*gs.grid.numberOfDivisions)) / gs.grid.numberOfDivisions;
-    uint z = lIndex % gs.grid.numberOfDivisions;
+    uint x = lIndex / (gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions);
+    uint y = (lIndex%(gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions)) / gcc.grid.numberOfDivisions;
+    uint z = lIndex % gcc.grid.numberOfDivisions;
 
-    vec4 range = gs.grid.max - gs.grid.min;
-    vec3 cellDiv = range.xyz / float(gs.grid.numberOfDivisions);
+    vec4 range = gcc.grid.max - gcc.grid.min;
+    vec3 cellDiv = range.xyz / float(gcc.grid.numberOfDivisions);
 
-    vec3 gridMinPoints = (vec3(x, y, z) * cellDiv) + gs.grid.min.xyz;
+    vec3 gridMinPoints = (vec3(x, y, z) * cellDiv) + gcc.grid.min.xyz;
     vec3 gridMaxPoints = gridMinPoints + cellDiv;
 
-    if (lIndex < (gs.grid.numberOfDivisions*gs.grid.numberOfDivisions*gs.grid.numberOfDivisions))
+    if (lIndex < (gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions))
     {
-        uint baseIndex = gridOffsets.offset[lIndex];
+        uint baseIndex = lgo.offset[lIndex];
 
-        uint soff = GET_LIGHT_TYPE_DIRECTIONAL_COUNT(gridCounts.count[lIndex]) + GET_LIGHT_TYPE_POINT_COUNT(gridCounts.count[lIndex]);
+        uint soff = GET_LIGHT_TYPE_DIRECTIONAL_COUNT(lgc.count[lIndex]) + GET_LIGHT_TYPE_POINT_COUNT(lgc.count[lIndex]);
 
-        if (lightIndex < lightCounts.count[LIGHT_TYPE_POINT])
+        if (lightIndex < ltc.count[LIGHT_TYPE_POINT])
         {
-            uint globalLightIndex = lightAssigns[LIGHT_TYPE_SPOT].indices[lightIndex];
+            uint globalLightIndex = lpta[LIGHT_TYPE_SPOT].indices[lightIndex];
 
             vec4 posLoad = lsb.objects[lightIndex].pos;
            
@@ -90,7 +90,7 @@ void main()
             if (RayIntersectAABB(posLoad.xyz, lightDir, gridMinPoints, gridMaxPoints, posLoad.w)) 
             {
                 uint lightCounter = atomicAdd(perGridOffset[gl_LocalInvocationID.x], 1u);
-                imageStore(WorldAssignments, int(baseIndex + soff + lightCounter), uvec4(globalLightIndex, 0, 0, 0));
+                imageStore(globalLightPerGridAssignments, int(baseIndex + soff + lightCounter), uvec4(globalLightIndex, 0, 0, 0));
             }
         }
     }

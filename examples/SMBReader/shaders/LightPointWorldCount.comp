@@ -17,25 +17,25 @@ layout(push_constant) uniform GlobalContext
     UniformGrid grid;
 } gs;
 
-layout(set = 0, binding = 0) buffer LightCounts 
+layout(set = 0, binding = 0) buffer globalLightTypeCounts 
 {
 	uint count[];
-} lightCounts;
+} ltc;
 
 layout(set = 0, binding = 1) readonly buffer globalLightStructsBuffer 
 {
     LightSource objects[];
 } lsb;
 
-layout(set = 0, binding = 2) buffer LightAssigns 
+layout(set = 0, binding = 2) buffer globalLightPerTypeAssignments 
 {
 	uint indices[];
-} lightAssigns[LIGHT_TYPE_COUNT];
+} lpta[LIGHT_TYPE_COUNT];
 
-layout(set = 0, binding = 3) buffer GridCounts 
+layout(set = 0, binding = 3) buffer globalLightGridCounts
 {
 	uint count[];
-} gridCounts;
+} lgc;
 
 shared uint perGridCount[32];
 
@@ -68,9 +68,9 @@ void main()
 
     if (lIndex < (gs.grid.numberOfDivisions*gs.grid.numberOfDivisions*gs.grid.numberOfDivisions))
     {
-        if (lightIndex < lightCounts.count[LIGHT_TYPE_POINT])
+        if (lightIndex < ltc.count[LIGHT_TYPE_POINT])
         {
-            uint globalLightIndex = lightAssigns[LIGHT_TYPE_POINT].indices[lightIndex];
+            uint globalLightIndex = lpta[LIGHT_TYPE_POINT].indices[lightIndex];
 
             vec4 posLoad = lsb.objects[globalLightIndex].pos;
 
@@ -89,7 +89,7 @@ void main()
 
         for (uint i = 0; i<32; i++)
         {
-            atomicAdd(gridCounts.count[lOffset + i], perGridCount[i] * LIGHT_TYPE_POINT_COUNT_MULTIPLIER);
+            atomicAdd(lgc.count[lOffset + i], perGridCount[i] * LIGHT_TYPE_POINT_COUNT_MULTIPLIER);
         }
     }
   

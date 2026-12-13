@@ -11,10 +11,10 @@ layout(push_constant) uniform GlobalContext
 } gs;
 
 
-layout(set = 0, binding = 0) uniform usamplerBuffer globalLightCounts;
-layout(set = 0, binding = 1) uniform usamplerBuffer globalMeshOffsets;
-layout(set = 0, binding = 2) uniform usamplerBuffer globalMeshCounts;
-layout(set = 0, binding = 3) uniform usamplerBuffer globalMeshAllocations;
+layout(set = 0, binding = 0) uniform usamplerBuffer globalLightGridCounts;
+layout(set = 0, binding = 1) uniform usamplerBuffer globalMeshGridOffsets;
+layout(set = 0, binding = 2) uniform usamplerBuffer globalMeshGridCounts;
+layout(set = 0, binding = 3) uniform usamplerBuffer globalMeshGridAllocations;
 layout(set = 0, binding = 4, r32ui) uniform uimageBuffer globalMeshDirectCount; //count of all direct
 layout(set = 0, binding = 5) uniform usamplerBuffer globalGridIndices;
 
@@ -37,16 +37,18 @@ void main()
 
     barrier();
     
-    uint lightCounts =  texelFetch(globalLightCounts, int(gridIndex)).r;
-    uint meshCounts =  texelFetch(globalMeshCounts, int(gridIndex)).r;
-    uint meshOffsets =  texelFetch(globalMeshOffsets, int(gridIndex)).r;
-    uint dc = GET_LIGHT_TYPE_DIRECTIONAL_COUNT(lightCounts);
+    uint ltc =  texelFetch(globalLightGridCounts, int(gridIndex)).r;
+    uint meshCounts =  texelFetch(globalMeshGridCounts, int(gridIndex)).r;
+    uint meshOffsets =  texelFetch(globalMeshGridOffsets, int(gridIndex)).r;
+    uint dc = GET_LIGHT_TYPE_DIRECTIONAL_COUNT(ltc);
+
+    uint globalMeshIndex = 0;
     
     if (meshCounts > lIndex)
     {  
         if (dc > lightIndex)
         {
-            uint globalMeshIndex = texelFetch(globalMeshAllocations, int(meshOffsets+lIndex)).r;
+            globalMeshIndex = texelFetch(globalMeshGridAllocations, int(meshOffsets+lIndex)).r;
             atomicAdd(perMeshDirectCount[lIndex], 1u);
         }
     }
@@ -57,7 +59,6 @@ void main()
     {
         if (meshCounts > lIndex)
         { 
-            uint globalMeshIndex = texelFetch(globalMeshAllocations, int(meshOffsets+lIndex)).r;
             imageAtomicAdd(globalMeshDirectCount, int(globalMeshIndex), perMeshDirectCount[lIndex]);
         }
     }

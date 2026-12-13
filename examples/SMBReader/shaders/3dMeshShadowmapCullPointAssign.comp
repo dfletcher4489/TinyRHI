@@ -10,13 +10,13 @@ layout(push_constant) uniform GlobalContext
 	uint lightCount;
 } gs;
 
-layout(set = 0, binding = 0) uniform usamplerBuffer globalLightOffsets;
-layout(set = 0, binding = 1) uniform usamplerBuffer globalLightCounts;
-layout(set = 0, binding = 2) uniform usamplerBuffer globalLightAllocations;
+layout(set = 0, binding = 0) uniform usamplerBuffer globalLightGridOffsets;
+layout(set = 0, binding = 1) uniform usamplerBuffer globalLightGridCounts;
+layout(set = 0, binding = 2) uniform usamplerBuffer globalLightGridAllocations;
 
-layout(set = 0, binding = 3) uniform usamplerBuffer globalMeshCounts;
-layout(set = 0, binding = 4) uniform usamplerBuffer globalMeshOffsets;
-layout(set = 0, binding = 5) uniform usamplerBuffer globalMeshAllocations;
+layout(set = 0, binding = 3) uniform usamplerBuffer globalMeshGridCounts;
+layout(set = 0, binding = 4) uniform usamplerBuffer globalMeshGridOffsets;
+layout(set = 0, binding = 5) uniform usamplerBuffer globalMeshGridAllocations;
 
 layout(set = 0, binding = 6) readonly buffer globalMeshRenderablesBuffer
 {
@@ -58,20 +58,20 @@ void main()
 
 	uint gridIndex = uint(texelFetch(globalGridIndices, int(gl_WorkGroupID.x)).r);
 
-    uint lightOffsets =  texelFetch(globalLightOffsets, int(gridIndex)).r;
-    uint lightCounts =  texelFetch(globalLightCounts, int(gridIndex)).r;
-    uint meshOffsets =  texelFetch(globalMeshOffsets, int(gridIndex)).r;
-    uint meshCounts =  texelFetch(globalMeshCounts, int(gridIndex)).r;
+    uint lightOffsets =  texelFetch(globalLightGridOffsets, int(gridIndex)).r;
+    uint ltc =  texelFetch(globalLightGridCounts, int(gridIndex)).r;
+    uint meshOffsets =  texelFetch(globalMeshGridOffsets, int(gridIndex)).r;
+    uint meshCounts =  texelFetch(globalMeshGridCounts, int(gridIndex)).r;
 
-    uint dc = GET_LIGHT_TYPE_DIRECTIONAL_COUNT(lightCounts);
-    uint poc = GET_LIGHT_TYPE_POINT_COUNT(lightCounts);
+    uint dc = GET_LIGHT_TYPE_DIRECTIONAL_COUNT(ltc);
+    uint poc = GET_LIGHT_TYPE_POINT_COUNT(ltc);
 
     if (meshCounts > lIndex)
     {
         if (poc > lightIndex)
         {
-            uint globalMeshIndex = texelFetch(globalMeshAllocations, int(meshOffsets+lIndex)).r;
-            uint globalLightIndex = texelFetch(globalLightAllocations, int(lightOffsets+dc+lightIndex)).r;
+            uint globalMeshIndex = texelFetch(globalMeshGridAllocations, int(meshOffsets+lIndex)).r;
+            uint globalLightIndex = texelFetch(globalLightGridAllocations, int(lightOffsets+dc+lightIndex)).r;
             uint perMeshLightWriteStart = texelFetch(globalSMRenderableStart, int(globalMeshIndex)).r;
 
             uint geomInstIndex = mrb.renderables[globalMeshIndex].geomInstIndex;

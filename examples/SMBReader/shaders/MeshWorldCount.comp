@@ -13,15 +13,15 @@ struct UniformGrid
     uint numberOfMeshes;
 };
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext
 {
     UniformGrid grid;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) buffer Counts 
+layout(set = 0, binding = 0) buffer globalMeshGridCounts 
 {
-	uint countsAtN[];
-} counts;
+	uint countAtN[];
+} mgc;
 
 layout(set = 0, binding = 1) readonly buffer globalMeshDetailsBuffer 
 {
@@ -43,10 +43,10 @@ layout(set = 0, binding = 4) readonly buffer globalGeometryRenderablesBuffer
     GeometryRenderable geomRenderables[];
 } grb;
 
-layout(set = 0, binding = 5) readonly buffer globalMeshRenderableTransforms
+layout(set = 0, binding = 5) readonly buffer globalMeshGeometryRenderableTransforms
 {
     mat4 matrices[];
-} mats[2];
+} mgrt[2];
 
 layout (local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
 
@@ -54,14 +54,14 @@ void main()
 {
 	uint lIndex =  (gl_WorkGroupID.x * gl_WorkGroupSize.x) + gl_LocalInvocationID.x;
 
-    uint x = lIndex / (gs.grid.numberOfDivisions*gs.grid.numberOfDivisions);
-    uint y = (lIndex%(gs.grid.numberOfDivisions*gs.grid.numberOfDivisions)) / gs.grid.numberOfDivisions;
-    uint z = lIndex % gs.grid.numberOfDivisions;
+    uint x = lIndex / (gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions);
+    uint y = (lIndex%(gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions)) / gcc.grid.numberOfDivisions;
+    uint z = lIndex % gcc.grid.numberOfDivisions;
 
-    vec4 range = gs.grid.max - gs.grid.min;
-    vec3 cellDiv = range.xyz / float(gs.grid.numberOfDivisions);
+    vec4 range = gcc.grid.max - gcc.grid.min;
+    vec3 cellDiv = range.xyz / float(gcc.grid.numberOfDivisions);
 
-    vec3 gridMinPoints = (vec3(x, y, z) * cellDiv) + gs.grid.min.xyz;
+    vec3 gridMinPoints = (vec3(x, y, z) * cellDiv) + gcc.grid.min.xyz;
     vec3 gridMaxPoints = gridMinPoints + cellDiv;
 
     AxisBox gridAABB;
@@ -69,17 +69,17 @@ void main()
     gridAABB.min = vec4(gridMinPoints, 1.0);
     gridAABB.max = vec4(gridMaxPoints, 1.0);
 
-    if (lIndex < (gs.grid.numberOfDivisions*gs.grid.numberOfDivisions*gs.grid.numberOfDivisions))
+    if (lIndex < (gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions))
     {
         uint counter = 0;
 
-        for (uint i = 0; i<gs.grid.numberOfMeshes; i++)
+        for (uint i = 0; i<gcc.grid.numberOfMeshes; i++)
         {
             uint currentRenderableGeom = mrb.renderables[i].geomInstIndex;
 
             GeometryDetails lGeomDetails = gdb.details[grb.geomRenderables[currentRenderableGeom].geomDescIndex];
 
-            mat4 worldM = mats[1].matrices[currentRenderableGeom] * mats[0].matrices[i];
+            mat4 worldM = mgrt[1].matrices[currentRenderableGeom] * mgrt[0].matrices[i];
 
             AxisBox outObjTransform = TransformAABBArvo(worldM, lGeomDetails.minMaxBox);
 
@@ -91,7 +91,7 @@ void main()
             }   
         }
 
-        counts.countsAtN[lIndex] = counter;
+        mgc.countAtN[lIndex] = counter;
     }
     
 	return;

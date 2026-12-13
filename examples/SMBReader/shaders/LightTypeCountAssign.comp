@@ -12,22 +12,22 @@ struct UniformGrid
     uint numberOfLights;
 };
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     UniformGrid grid;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) buffer Counts 
+layout(set = 0, binding = 0) buffer globalLightTypeCounts
 {
 	uint countsAtN[];
-} counts;
+} ltc;
 
 layout(set = 0, binding = 1) uniform usamplerBuffer globalLightTypes;
 
-layout(set = 0, binding = 2) buffer LightAssigns
+layout(set = 0, binding = 2) buffer globalLightPerTypeAssignments
 {
 	uint indices[];
-} lightAssigns[LIGHT_TYPE_COUNT];
+} lpta[LIGHT_TYPE_COUNT];
 
 shared uint perTypeCount[LIGHT_TYPE_COUNT];
 
@@ -46,11 +46,11 @@ void main()
 
     barrier();
 
-    uint bufferIndex = gs.grid.numberOfLights;
+    uint bufferIndex = gcc.grid.numberOfLights;
 
     uint lType = LIGHT_TYPE_COUNT;
 
-    if (lIndex < gs.grid.numberOfLights)
+    if (lIndex < gcc.grid.numberOfLights)
     {
         lType = uint(texelFetch(globalLightTypes, int(lIndex)).r);
 
@@ -61,16 +61,16 @@ void main()
 
     if (gl_LocalInvocationID.x == 0)
     {
-        perTypeCount[LIGHT_TYPE_DIRECTIONAL] = atomicAdd(counts.countsAtN[LIGHT_TYPE_DIRECTIONAL], perTypeCount[LIGHT_TYPE_DIRECTIONAL]);
-        perTypeCount[LIGHT_TYPE_SPOT] = atomicAdd(counts.countsAtN[LIGHT_TYPE_SPOT], perTypeCount[LIGHT_TYPE_SPOT]);
-        perTypeCount[LIGHT_TYPE_POINT] = atomicAdd(counts.countsAtN[LIGHT_TYPE_POINT], perTypeCount[LIGHT_TYPE_POINT]);
+        perTypeCount[LIGHT_TYPE_DIRECTIONAL] = atomicAdd(ltc.countsAtN[LIGHT_TYPE_DIRECTIONAL], perTypeCount[LIGHT_TYPE_DIRECTIONAL]);
+        perTypeCount[LIGHT_TYPE_SPOT] = atomicAdd(ltc.countsAtN[LIGHT_TYPE_SPOT], perTypeCount[LIGHT_TYPE_SPOT]);
+        perTypeCount[LIGHT_TYPE_POINT] = atomicAdd(ltc.countsAtN[LIGHT_TYPE_POINT], perTypeCount[LIGHT_TYPE_POINT]);
     }
 
     barrier();
 
-    if (lIndex < gs.grid.numberOfLights)
+    if (lIndex < gcc.grid.numberOfLights)
     {
-        lightAssigns[lType].indices[bufferIndex + perTypeCount[lType]] = lIndex;
+        lpta[lType].indices[bufferIndex + perTypeCount[lType]] = lIndex;
     }
   
 	return;

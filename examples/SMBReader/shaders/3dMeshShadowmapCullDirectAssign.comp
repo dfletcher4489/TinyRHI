@@ -11,12 +11,12 @@ layout(push_constant) uniform GlobalContext
 } gs;
 
 
-layout(set = 0, binding = 0) uniform usamplerBuffer globalLightOffsets;
-layout(set = 0, binding = 1) uniform usamplerBuffer globalLightCounts;
-layout(set = 0, binding = 2) uniform usamplerBuffer globalLightAllocations;
-layout(set = 0, binding = 3) uniform usamplerBuffer globalMeshOffsets;
-layout(set = 0, binding = 4) uniform usamplerBuffer globalMeshCounts;
-layout(set = 0, binding = 5) uniform usamplerBuffer globalMeshAllocations;
+layout(set = 0, binding = 0) uniform usamplerBuffer globalLightGridOffsets;
+layout(set = 0, binding = 1) uniform usamplerBuffer globalLightGridCounts;
+layout(set = 0, binding = 2) uniform usamplerBuffer globalLightGridAllocations;
+layout(set = 0, binding = 3) uniform usamplerBuffer globalMeshGridOffsets;
+layout(set = 0, binding = 4) uniform usamplerBuffer globalMeshGridCounts;
+layout(set = 0, binding = 5) uniform usamplerBuffer globalMeshGridAllocations;
 layout(set = 0, binding = 6) uniform usamplerBuffer globalSMRenderableStart;
 layout(set = 0, binding = 7, r32ui) uniform uimageBuffer globalSMPerRendIndices;
 layout(set = 0, binding = 8, r32ui) uniform uimageBuffer globalMeshWriteOffsets;
@@ -32,19 +32,19 @@ void main()
     
     uint gridIndex = uint(texelFetch(globalGridIndices, int(gl_WorkGroupID.x)).r);
    
-    uint lightOffsets =  texelFetch(globalLightOffsets, int(gridIndex)).r;
-    uint lightCounts =  texelFetch(globalLightCounts, int(gridIndex)).r;
-    uint meshOffsets =  texelFetch(globalMeshOffsets, int(gridIndex)).r;
-    uint meshCounts =  texelFetch(globalMeshCounts, int(gridIndex)).r;
+    uint lightOffsets =  texelFetch(globalLightGridOffsets, int(gridIndex)).r;
+    uint ltc =  texelFetch(globalLightGridCounts, int(gridIndex)).r;
+    uint meshOffsets =  texelFetch(globalMeshGridOffsets, int(gridIndex)).r;
+    uint meshCounts =  texelFetch(globalMeshGridCounts, int(gridIndex)).r;
 
-    uint dc = GET_LIGHT_TYPE_DIRECTIONAL_COUNT(lightCounts);
+    uint dc = GET_LIGHT_TYPE_DIRECTIONAL_COUNT(ltc);
     
     if (meshCounts > lIndex)
     {   
         if (dc > lightIndex)
         {
-            uint globalMeshIndex = texelFetch(globalMeshAllocations, int(meshOffsets+lIndex)).r;
-            uint globalLightIndex = texelFetch(globalLightAllocations, int(lightOffsets+lightIndex)).r;
+            uint globalMeshIndex = texelFetch(globalMeshGridAllocations, int(meshOffsets+lIndex)).r;
+            uint globalLightIndex = texelFetch(globalLightGridAllocations, int(lightOffsets+lightIndex)).r;
             uint perMeshLightWriteStart = texelFetch(globalSMRenderableStart, int(globalMeshIndex)).r;
             uint writeIndex = imageAtomicAdd(globalMeshWriteOffsets, int(globalMeshIndex), 1u);
             imageStore(globalSMPerRendIndices, int(perMeshLightWriteStart+writeIndex), uvec4(globalLightIndex, 0, 0, 0));

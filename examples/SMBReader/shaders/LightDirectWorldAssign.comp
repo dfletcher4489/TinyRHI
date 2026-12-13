@@ -15,32 +15,32 @@ layout(push_constant) uniform globalConstantContext
     UniformGrid grid;
 } gcc;
 
-layout(set = 0, binding = 0) buffer LightCounts 
+layout(set = 0, binding = 0) buffer globalLightTypeCounts 
 {
 	uint count[];
-} lightCounts;
+} ltc;
 
 layout(set = 0, binding = 1) readonly buffer globalLightStructsBuffer 
 {
     LightSource objects[];
 } lsb;
 
-layout(set = 0, binding = 2) buffer globalGridOffsets 
+layout(set = 0, binding = 2) buffer globalLightGridOffsets 
 {
 	uint offset[];
-} go;
+} glo;
 
-layout(set = 0, binding = 3, r32ui) uniform uimageBuffer globalWorldAssignments;
+layout(set = 0, binding = 3, r32ui) uniform uimageBuffer globalLightPerGridAssignments;
 
-layout(set = 0, binding = 4) buffer globalLightAssignmentIndices
+layout(set = 0, binding = 4) buffer globalLightPerTypeAssignments
 {
 	uint indices[];
-} lai[LIGHT_TYPE_COUNT];
+} lpta[LIGHT_TYPE_COUNT];
 
-layout(set = 0, binding = 5) buffer globalGridCounts 
+layout(set = 0, binding = 5) buffer globalLightPerGridCounts 
 {
 	uint count[];
-} gc;
+} lpgc;
 
 layout (local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
 
@@ -50,13 +50,13 @@ void main()
 
     if (lIndex < (gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions))
     {
-        uint indexBase = go.offset[lIndex];
+        uint indexBase = glo.offset[lIndex];
 
-        for (uint i = 0; i<lightCounts.count[LIGHT_TYPE_DIRECTIONAL]; i++)
+        for (uint i = 0; i<ltc.count[LIGHT_TYPE_DIRECTIONAL]; i++)
         {
-            uint lightIndex = lai[LIGHT_TYPE_DIRECTIONAL].indices[i];
+            uint lightIndex = lpta[LIGHT_TYPE_DIRECTIONAL].indices[i];
 
-            imageStore(globalWorldAssignments, int(indexBase +  i), uvec4(lightIndex, 0, 0, 0));
+            imageStore(globalLightPerGridAssignments, int(indexBase +  i), uvec4(lightIndex, 0, 0, 0));
         }
     }
    

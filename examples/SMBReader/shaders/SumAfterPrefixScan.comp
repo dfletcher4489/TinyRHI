@@ -1,9 +1,9 @@
 #version 450
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     uint count;
-} gs;
+} gcc;
 
 layout(set = 0, binding = 0) buffer Offsets 
 {
@@ -23,7 +23,7 @@ void main()
 {
 	uint globalIndex = (gl_WorkGroupID.x * BlockSize) + gl_LocalInvocationID.x;
 
-	uint n = gs.count;
+	uint n = gcc.count;
 
 	if (2*globalIndex >= n)
 	{

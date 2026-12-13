@@ -11,20 +11,20 @@ struct UniformGrid
 	uint numberOfDivisions;
 };
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     UniformGrid grid;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) readonly buffer LightCounts
+layout(set = 0, binding = 0) readonly buffer globalLightTypeCounts
 {
 	uint count[];
-} lightCounts;
+} ltc;
 
-layout(set = 0, binding = 1) buffer GridCounts 
+layout(set = 0, binding = 1) buffer globalLightPerGridCounts 
 {
 	uint count[];
-} gridCounts;
+} lpgc;
 
 layout (local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
 
@@ -36,9 +36,9 @@ void main()
 
 	uint lIndex =  globalOffset + localIndex;
 
-    if (lIndex < (gs.grid.numberOfDivisions*gs.grid.numberOfDivisions*gs.grid.numberOfDivisions))
+    if (lIndex < (gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions*gcc.grid.numberOfDivisions))
     {
-        atomicAdd(gridCounts.count[lIndex], lightCounts.count[LIGHT_TYPE_DIRECTIONAL] * LIGHT_TYPE_DIRECTIONAL_COUNT_MULTIPLIER);
+        atomicAdd(lpgc.count[lIndex], ltc.count[LIGHT_TYPE_DIRECTIONAL] * LIGHT_TYPE_DIRECTIONAL_COUNT_MULTIPLIER);
     }
    
 	return;

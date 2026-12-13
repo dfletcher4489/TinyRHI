@@ -2,22 +2,22 @@
 
 #include "include/Lights.iglsl"
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext
 {
     uint count;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) buffer Counts 
+layout(set = 0, binding = 0) buffer globalCounts 
 {
 	uint countsAtN[];
 } counts;
 
-layout(set = 0, binding = 1) buffer Offsets 
+layout(set = 0, binding = 1) buffer globalOffsets 
 {
 	uint offsetAtN[];
 } offsets;
 
-layout(set = 0, binding = 2) buffer Sums 
+layout(set = 0, binding = 2) buffer globalSums 
 {
 	uint sumsAtN[];
 } sums;
@@ -34,7 +34,7 @@ void main()
 
 	uint globalIndex = (gl_WorkGroupID.x * (BlockSize/2)) + lIndex;
 
-	uint n = gs.count;
+	uint n = gcc.count;
 
 	if (2*globalIndex < n)
 	{

@@ -84,9 +84,9 @@ layout(set = 2, binding = 8) readonly buffer globalBlendBuffer
 
 layout(set = 2, binding = 9) uniform usamplerBuffer globalBlendIndices;
 
-layout(set = 2, binding = 12) uniform usamplerBuffer globalLightOffsets;
-layout(set = 2, binding = 13) uniform usamplerBuffer globalLightCounts;
-layout(set = 2, binding = 14) uniform usamplerBuffer globalLightAllocations;
+layout(set = 2, binding = 12) uniform usamplerBuffer globalLightGridOffsets;
+layout(set = 2, binding = 13) uniform usamplerBuffer globalLightGridCounts;
+layout(set = 2, binding = 14) uniform usamplerBuffer globalLightGridAllocations;
 
 layout(set = 2, binding = 15) readonly buffer globalMeshGeometryTransformAdjoints
 {
@@ -170,18 +170,18 @@ vec4 DoLights(vec3 normal, vec4 color, uint renderableIndex, vec3 specularBase, 
 
     uint gridIndex = (inGridPos.x * gcc.grid.numberOfDivisions * gcc.grid.numberOfDivisions) + (inGridPos.y * gcc.grid.numberOfDivisions) + inGridPos.z;
   
-    uint lightOffsets =  texelFetch(globalLightOffsets, int(gridIndex)).r;
-    uint lightCounts =  texelFetch(globalLightCounts, int(gridIndex)).r;
+    uint lightOffsets =  texelFetch(globalLightGridOffsets, int(gridIndex)).r;
+    uint ltc =  texelFetch(globalLightGridCounts, int(gridIndex)).r;
 
-    uint dc = GET_LIGHT_TYPE_DIRECTIONAL_COUNT(lightCounts);
-    uint poc = GET_LIGHT_TYPE_POINT_COUNT(lightCounts);
-    uint sc = GET_LIGHT_TYPE_SPOT_COUNT(lightCounts);
+    uint dc = GET_LIGHT_TYPE_DIRECTIONAL_COUNT(ltc);
+    uint poc = GET_LIGHT_TYPE_POINT_COUNT(ltc);
+    uint sc = GET_LIGHT_TYPE_SPOT_COUNT(ltc);
 
     uint lightCount = dc+poc+sc;
 
     for (uint lightIter = 0; lightIter<lightCount; lightIter++)
     {
-        uint currentLightIndex = texelFetch(globalLightAllocations, int(lightOffsets+lightIter)).r;
+        uint currentLightIndex = texelFetch(globalLightGridAllocations, int(lightOffsets+lightIter)).r;
 
         LightSource light = lsb.objects[currentLightIndex];
 

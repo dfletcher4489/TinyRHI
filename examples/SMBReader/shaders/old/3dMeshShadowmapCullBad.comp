@@ -11,13 +11,13 @@ layout(push_constant) uniform GlobalContext
 	uint lightCount;
 } gs;
 
-layout(set = 0, binding = 0) uniform usamplerBuffer globalLightOffsets;
-layout(set = 0, binding = 1) uniform usamplerBuffer globalLightCounts;
-layout(set = 0, binding = 2) uniform usamplerBuffer globalLightAllocations;
+layout(set = 0, binding = 0) uniform usamplerBuffer globalLightGridOffsets;
+layout(set = 0, binding = 1) uniform usamplerBuffer globalLightGridCounts;
+layout(set = 0, binding = 2) uniform usamplerBuffer globalLightGridAllocations;
 
-layout(set = 0, binding = 3) uniform usamplerBuffer globalMeshCounts;
-layout(set = 0, binding = 4) uniform usamplerBuffer globalMeshOffsets;
-layout(set = 0, binding = 5) uniform usamplerBuffer globalMeshAllocations;
+layout(set = 0, binding = 3) uniform usamplerBuffer globalMeshGridCounts;
+layout(set = 0, binding = 4) uniform usamplerBuffer globalMeshGridOffsets;
+layout(set = 0, binding = 5) uniform usamplerBuffer globalMeshGridAllocations;
 
 layout(set = 0, binding = 6) readonly buffer globalMeshRenderablesBuffer
 {
@@ -82,10 +82,10 @@ void main()
 
 	uint gridIndex = gl_WorkGroupID.x;
 
-    uint lightOffsets =  texelFetch(globalLightOffsets, int(gridIndex)).r;
-    uint lightCounts =  texelFetch(globalLightCounts, int(gridIndex)).r;
-    uint meshOffsets =  texelFetch(globalMeshOffsets, int(gridIndex)).r;
-    uint meshCounts =  texelFetch(globalMeshCounts, int(gridIndex)).r;
+    uint lightOffsets =  texelFetch(globalLightGridOffsets, int(gridIndex)).r;
+    uint ltc =  texelFetch(globalLightGridCounts, int(gridIndex)).r;
+    uint meshOffsets =  texelFetch(globalMeshGridOffsets, int(gridIndex)).r;
+    uint meshCounts =  texelFetch(globalMeshGridCounts, int(gridIndex)).r;
 
     int lightMeshCount = -1;
 
@@ -95,11 +95,11 @@ void main()
 
     if (meshCounts > lIndex)
     {
-        uint dc = GET_LIGHT_TYPE_DIRECTIONAL_COUNT(lightCounts);
-        uint poc = GET_LIGHT_TYPE_POINT_COUNT(lightCounts);
-        uint sc = GET_LIGHT_TYPE_SPOT_COUNT(lightCounts);
+        uint dc = GET_LIGHT_TYPE_DIRECTIONAL_COUNT(ltc);
+        uint poc = GET_LIGHT_TYPE_POINT_COUNT(ltc);
+        uint sc = GET_LIGHT_TYPE_SPOT_COUNT(ltc);
 
-        index = texelFetch(globalMeshAllocations, int(meshOffsets+lIndex)).r;
+        index = texelFetch(globalMeshGridAllocations, int(meshOffsets+lIndex)).r;
 
         uint geomInstIndex = mrb.renderables[index].geomInstIndex;
     
@@ -121,7 +121,7 @@ void main()
 
         for (;light<dc; light++)
         {
-           uint lightIndex = texelFetch(globalLightAllocations, int(lightOffsets+light)).r;
+           uint lightIndex = texelFetch(globalLightGridAllocations, int(lightOffsets+light)).r;
 
            ObjLightCopies[lightMeshCount] = lightIndex;
 
@@ -130,7 +130,7 @@ void main()
             
         for (;light<dc+poc; light++)
         {
-           uint lightIndex = texelFetch(globalLightAllocations, int(lightOffsets+light)).r;
+           uint lightIndex = texelFetch(globalLightGridAllocations, int(lightOffsets+light)).r;
         
            vec4 posLoad = lsb.objects[lightIndex].pos;
         
@@ -196,7 +196,7 @@ void main()
         
         for (;light<dc+poc+sc; light++)
         {
-           uint lightIndex = texelFetch(globalLightAllocations, int(lightOffsets+light)).r;
+           uint lightIndex = texelFetch(globalLightGridAllocations, int(lightOffsets+light)).r;
         
            vec4 posLoad = lsb.objects[lightIndex].pos;
            vec3 dirLoad = lsb.objects[lightIndex].direction.xyz;

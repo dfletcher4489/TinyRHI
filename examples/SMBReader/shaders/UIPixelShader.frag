@@ -12,10 +12,10 @@ layout(location = 4) flat in uint uiDetails;
 layout(location = 5) flat in uvec4 uiRetainedData;
 layout(location = 0) out vec4 outColor;
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     float aspect;
-} gs;
+} gcc;
 
 void main() 
 {
@@ -31,8 +31,8 @@ void main()
 
     vec4 marginColor = makeColorFrom10_11_10_1(uiAncillaryData.x);
 
-    scaledPos.x *= gs.aspect;
-    scaledRectSize.x *= gs.aspect;
+    scaledPos.x *= gcc.aspect;
+    scaledRectSize.x *= gcc.aspect;
 
     float hoverFactor = float(uiRetainedData.x & HOVER_OVER);
 

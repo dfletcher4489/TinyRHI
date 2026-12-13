@@ -9,26 +9,26 @@ struct GPUCursorInfo
 	uint currentButtonClicked;
 };
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     ivec2 cursorPosition;
     uint previousFrame;
     uint clicked;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) readonly buffer UIContainers
+layout(set = 0, binding = 0) readonly buffer globalUICPUContainers
 {
     UIContainer renderables[];
-} conts;
+} uiCPUConts;
 
-layout(set = 0, binding = 1) buffer UIRetainedContainers
+layout(set = 0, binding = 1) buffer globalUIGPUResidentContainers
 {
     UIRetainedContainer renderables[];
-} retainedConts;
+} uiGPUConts;
 
-layout(set = 0, binding = 2) uniform utexture2D objectIDMap[3];
-layout(set = 0, binding = 3) uniform sampler samplerLinear;
-layout(set = 0, binding = 4) buffer CursorData
+layout(set = 0, binding = 2) uniform utexture2D globalUIContainerIDTexture[3];
+layout(set = 0, binding = 3) uniform sampler globalUISamplerLinear;
+layout(set = 0, binding = 4) buffer globalUICursorData
 {
     GPUCursorInfo info;
 } cursorInfo;
@@ -37,15 +37,15 @@ layout (local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 
 void main()
 {
-    uint id = uint(texelFetch(usampler2D(objectIDMap[gs.previousFrame], samplerLinear), gs.cursorPosition, 0).r);
+    uint id = uint(texelFetch(usampler2D(globalUIContainerIDTexture[gcc.previousFrame], globalUISamplerLinear), gcc.cursorPosition, 0).r);
 
     if (id != cursorInfo.info.currentElementSelected)
     {
-        retainedConts.renderables[cursorInfo.info.currentElementSelected].retainedDrawData.x = retainedConts.renderables[cursorInfo.info.currentElementSelected].retainedDrawData.x ^ HOVER_OVER;
+        uiGPUConts.renderables[cursorInfo.info.currentElementSelected].retainedDrawData.x = uiGPUConts.renderables[cursorInfo.info.currentElementSelected].retainedDrawData.x ^ HOVER_OVER;
         cursorInfo.info.currentElementSelected = id;
     }
 
-    retainedConts.renderables[id].retainedDrawData.x = retainedConts.renderables[id].retainedDrawData.x | HOVER_OVER;
+    uiGPUConts.renderables[id].retainedDrawData.x = uiGPUConts.renderables[id].retainedDrawData.x | HOVER_OVER;
 
 	return;
 }

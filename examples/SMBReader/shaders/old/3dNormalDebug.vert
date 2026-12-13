@@ -8,13 +8,13 @@
 
 layout(location = 0) out vec4 color;
 
-layout(set = 0, binding = 0) uniform GlobalContext 
+layout(set = 0, binding = 0) uniform globalCameraBuffer 
 {
     mat4 view;
     mat4 proj;
     mat4 world;
     Frustum f;
-} gs;
+} gcc;
 
 layout(set = 1, binding = 1) uniform texture2D Textures[];
 layout(set = 1, binding = 0) uniform sampler samplerLinear;
@@ -26,8 +26,8 @@ layout(set = 2, binding = 0) readonly buffer globalMeshDetailsBuffer
 
 layout(set = 2, binding = 1) readonly buffer globalInputVertices
 {
-	uint8_t vertexData[];
-} VertexData;
+	uint8_t vertexByteBuffer[];
+} inputVertices;
 
 #include "include/MeshVertexFetch.iglsl"
 
@@ -103,7 +103,7 @@ void main() {
 
         if ((comp&COMPONENT_NORMAL)==COMPONENT_NORMAL)
         {
-            normal = convertnormal(offset);
+            normal = DecompressNormal(offset);
 
             offset += 4;
         }
@@ -120,8 +120,8 @@ void main() {
 
         if ((comp & COMPONENT_POSITION4) == COMPONENT_POSITION4)
         {
-            mat4 VP = gs.proj * gs.view;
-            vec4 intPos = vec4(pack6decomp(offset, lGeomDetails.minMaxBox), 1.0f);
+            mat4 VP = gcc.proj * gcc.view;
+            vec4 intPos = vec4(DecompressPosition3FromAABB(offset, lGeomDetails.minMaxBox), 1.0f);
             gl_Position = VP * meshWorld * intPos;
         }
     } 
@@ -166,7 +166,7 @@ void main() {
 
         if ((comp & COMPONENT_POSITION4) == COMPONENT_POSITION4)
         {
-            mat4 MVP = gs.proj * gs.view * meshWorld;
+            mat4 MVP = gcc.proj * gcc.view * meshWorld;
             vec4 intPos = ReconstructVEC4(offset);
             gl_Position = MVP * intPos;
             offset += 16;

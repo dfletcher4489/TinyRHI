@@ -10,12 +10,12 @@ layout(location = 1) in vec2 textCoords;
 layout(location = 2) flat in uint fontIndex;
 layout(location = 0) out vec4 outColor;
 
-layout(set = 0, binding = 2) uniform texture2D fontMap[];
-layout(set = 0, binding = 3) uniform sampler samplerLinear;
+layout(set = 0, binding = 2) uniform texture2D globalUIFontMap[];
+layout(set = 0, binding = 3) uniform sampler globalUISamplerLinear;
 
 void main() 
 {
-    float alpha = texture(sampler2D(fontMap[fontIndex], samplerLinear), textCoords).r;
+    float alpha = texture(sampler2D(globalUIFontMap[fontIndex], globalUISamplerLinear), textCoords).r;
    
     outColor = vec4(textColor.xyz, alpha);
 }

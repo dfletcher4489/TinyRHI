@@ -5,11 +5,11 @@
 #include "include/Lights.iglsl"
 #include "include/Common.iglsl"
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
 	uint objCount;
 	uint lightCount;
-} gs;
+} gcc;
 
 layout(set = 0, binding = 0) uniform usamplerBuffer globalLightGridOffsets;
 layout(set = 0, binding = 1) uniform usamplerBuffer globalLightGridCounts;
@@ -229,7 +229,7 @@ void main()
 
     if (meshCounts > lIndex)
     {
-        uint writeOutIndex = (lightMeshCount == 0) ? (gs.objCount-1)-(invisibleCount+wgInvisibleCount) : (visibleCount+wgVisibleCount);
+        uint writeOutIndex = (lightMeshCount == 0) ? (gcc.objCount-1)-(invisibleCount+wgInvisibleCount) : (visibleCount+wgVisibleCount);
     
         smStartIndex += allocIndex;
     

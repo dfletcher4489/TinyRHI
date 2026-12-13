@@ -1,76 +1,88 @@
 vec4 ReconstructVEC4(uint offset)
 {
-   uint x = (uint(VertexData.vertexData[offset+3]) << 24 | 
-            uint(VertexData.vertexData[offset+2]) << 16 |
-            uint(VertexData.vertexData[offset+1]) << 8 |
-            uint(VertexData.vertexData[offset+0]));
-   uint y = (uint(VertexData.vertexData[offset+7]) << 24 | 
-            uint(VertexData.vertexData[offset+6]) << 16 |
-            uint(VertexData.vertexData[offset+5]) << 8 |
-            uint(VertexData.vertexData[offset+4]));
-   uint z = (uint(VertexData.vertexData[offset+11]) << 24 | 
-            uint(VertexData.vertexData[offset+10]) << 16 |
-            uint(VertexData.vertexData[offset+9]) << 8 |
-            uint(VertexData.vertexData[offset+8]));
-   uint w = (uint(VertexData.vertexData[offset+15]) << 24 | 
-            uint(VertexData.vertexData[offset+14]) << 16 |
-            uint(VertexData.vertexData[offset+13]) << 8 |
-            uint(VertexData.vertexData[offset+12]));
+   uint x = (uint(inputVertices.vertexByteBuffer[offset+3]) << 24 | 
+            uint(inputVertices.vertexByteBuffer[offset+2]) << 16 |
+            uint(inputVertices.vertexByteBuffer[offset+1]) << 8 |
+            uint(inputVertices.vertexByteBuffer[offset+0]));
+   uint y = (uint(inputVertices.vertexByteBuffer[offset+7]) << 24 | 
+            uint(inputVertices.vertexByteBuffer[offset+6]) << 16 |
+            uint(inputVertices.vertexByteBuffer[offset+5]) << 8 |
+            uint(inputVertices.vertexByteBuffer[offset+4]));
+   uint z = (uint(inputVertices.vertexByteBuffer[offset+11]) << 24 | 
+            uint(inputVertices.vertexByteBuffer[offset+10]) << 16 |
+            uint(inputVertices.vertexByteBuffer[offset+9]) << 8 |
+            uint(inputVertices.vertexByteBuffer[offset+8]));
+   uint w = (uint(inputVertices.vertexByteBuffer[offset+15]) << 24 | 
+            uint(inputVertices.vertexByteBuffer[offset+14]) << 16 |
+            uint(inputVertices.vertexByteBuffer[offset+13]) << 8 |
+            uint(inputVertices.vertexByteBuffer[offset+12]));
 
    return vec4(uintBitsToFloat(x),uintBitsToFloat(y),uintBitsToFloat(z),uintBitsToFloat(w));
 }
 
 vec3 ReconstructVEC3(uint offset)
 {
-   uint x = (uint(VertexData.vertexData[offset+3]) << 24 | 
-            uint(VertexData.vertexData[offset+2]) << 16 |
-            uint(VertexData.vertexData[offset+1]) << 8 |
-            uint(VertexData.vertexData[offset+0]));
-   uint y = (uint(VertexData.vertexData[offset+7]) << 24 | 
-            uint(VertexData.vertexData[offset+6]) << 16 |
-            uint(VertexData.vertexData[offset+5]) << 8 |
-            uint(VertexData.vertexData[offset+4]));
-   uint z = (uint(VertexData.vertexData[offset+11]) << 24 | 
-            uint(VertexData.vertexData[offset+10]) << 16 |
-            uint(VertexData.vertexData[offset+9]) << 8 |
-            uint(VertexData.vertexData[offset+8]));
+   uint x = (uint(inputVertices.vertexByteBuffer[offset+3]) << 24 | 
+            uint(inputVertices.vertexByteBuffer[offset+2]) << 16 |
+            uint(inputVertices.vertexByteBuffer[offset+1]) << 8 |
+            uint(inputVertices.vertexByteBuffer[offset+0]));
+   uint y = (uint(inputVertices.vertexByteBuffer[offset+7]) << 24 | 
+            uint(inputVertices.vertexByteBuffer[offset+6]) << 16 |
+            uint(inputVertices.vertexByteBuffer[offset+5]) << 8 |
+            uint(inputVertices.vertexByteBuffer[offset+4]));
+   uint z = (uint(inputVertices.vertexByteBuffer[offset+11]) << 24 | 
+            uint(inputVertices.vertexByteBuffer[offset+10]) << 16 |
+            uint(inputVertices.vertexByteBuffer[offset+9]) << 8 |
+            uint(inputVertices.vertexByteBuffer[offset+8]));
    
    return vec3(uintBitsToFloat(x),uintBitsToFloat(y),uintBitsToFloat(z));
 }
 
-
-int unpack_i16(uint offset)
+vec2 ReconstructVEC2(uint offset)
 {
-    uint lo = uint(VertexData.vertexData[offset + 0]);
-    uint hi = uint(VertexData.vertexData[offset + 1]);
+   uint x = (uint(inputVertices.vertexByteBuffer[offset+3]) << 24 | 
+            uint(inputVertices.vertexByteBuffer[offset+2]) << 16 |
+            uint(inputVertices.vertexByteBuffer[offset+1]) << 8 |
+            uint(inputVertices.vertexByteBuffer[offset+0]));
+   uint y = (uint(inputVertices.vertexByteBuffer[offset+7]) << 24 | 
+            uint(inputVertices.vertexByteBuffer[offset+6]) << 16 |
+            uint(inputVertices.vertexByteBuffer[offset+5]) << 8 |
+            uint(inputVertices.vertexByteBuffer[offset+4]));
+   
+   return vec2(uintBitsToFloat(x),uintBitsToFloat(y));
+}
+
+
+int CreateINT16(uint offset)
+{
+    uint lo = uint(inputVertices.vertexByteBuffer[offset + 0]);
+    uint hi = uint(inputVertices.vertexByteBuffer[offset + 1]);
 
     int comp = int((hi << 8) | lo);
     return int((hi << 8) | lo) << 16 >> 16; // sign-extend
 }
 
-vec2 converttexcoords16(uint offset)
+vec2 CreateVec2TexCoord16(uint offset)
 {
-    int tiX = unpack_i16(offset);
+    int tiX = CreateINT16(offset);
 
-    int tiY = unpack_i16(offset+2);
+    int tiY = CreateINT16(offset+2);
 
-	return vec2(float(tiX), float(tiY)) * dx * 16.0;;
+	return vec2(float(tiX), float(tiY)) * dx * 16.0;
 }
 
-
-vec3 convertnormal(uint offset)
+vec3 DecompressNormal(uint offset)
 {
-    uint lo = uint(VertexData.vertexData[offset + 0]);
-    uint lo2 = uint(VertexData.vertexData[offset + 1]);
-    uint hi = uint(VertexData.vertexData[offset + 2]);
-    uint hi2 = uint(VertexData.vertexData[offset + 3]);
+    uint lo = uint(inputVertices.vertexByteBuffer[offset + 0]);
+    uint lo2 = uint(inputVertices.vertexByteBuffer[offset + 1]);
+    uint hi = uint(inputVertices.vertexByteBuffer[offset + 2]);
+    uint hi2 = uint(inputVertices.vertexByteBuffer[offset + 3]);
 
     int normal = int(((hi2&0xff)<<24) | ((hi&0xff)<<16) | ((lo2&0xff)<<8) | (lo&0xff));
 
     int normx = normal << 21;
     int normy = (normal << 10) & 0xfffff800;
     int normz = (normal & 0xffc00000);
-
 
     float x = float(normx) / 2145386496.0;
     float y = float(normy) / 2145386496.0;
@@ -81,42 +93,18 @@ vec3 convertnormal(uint offset)
     return ret;
 }
 
-vec3 pack6decomp(uint offset, AxisBox modelBox)
-{
-
-    int piX = unpack_i16(offset);
-
-    int piY = unpack_i16(offset+2);
-
-    int piZ = unpack_i16(offset+4);
-
-    vec3 unormPos = (((vec3(float(piX), float(piY), float(piZ)) * dx) + 1.0) * 0.5);
-
-    vec3 min =  modelBox.min.xyz;
-    vec3 max =  modelBox.max.xyz;
-
-    vec3 pos = mix(min, max, unormPos);
-
-	return pos.xyz;
-}
-
 vec4 DecompressTangent(uint offset)
 {
-    uint lo = uint(VertexData.vertexData[offset + 0]);
-    uint lo2 = uint(VertexData.vertexData[offset + 1]);
-    uint hi = uint(VertexData.vertexData[offset + 2]);
-    uint hi2 = uint(VertexData.vertexData[offset + 3]);
+    uint lo = uint(inputVertices.vertexByteBuffer[offset + 0]);
+    uint lo2 = uint(inputVertices.vertexByteBuffer[offset + 1]);
+    uint hi = uint(inputVertices.vertexByteBuffer[offset + 2]);
+    uint hi2 = uint(inputVertices.vertexByteBuffer[offset + 3]);
 
     int ctangent = int(((hi2&0xff)<<24) | ((hi&0xff)<<16) | ((lo2&0xff)<<8) | (lo&0xff));
 
 	uint w = (ctangent & 1);
        
-    float wf = -1.0;
-
-    if (w == 1)
-    {
-        wf = 1.0;
-    }
+    float wf = (w == 1) ? 1.0 : -1.0;
 
     int zi = int((ctangent & 0xffc00000));
 	int yi = int((ctangent & 0x003ff000))<<10;
@@ -126,7 +114,6 @@ vec4 DecompressTangent(uint offset)
 	float y = float(yi) / 2143289344.0;
 	float z = float(zi) / 2143289344.0;
 
-
     vec4 ret = vec4(x, y, z, wf);
 
 	return ret;
@@ -134,10 +121,28 @@ vec4 DecompressTangent(uint offset)
 
 vec4 DecompressColor(uint offset)
 {
-    uint r = uint(VertexData.vertexData[offset + 0]);
-    uint g = uint(VertexData.vertexData[offset + 1]);
-    uint b = uint(VertexData.vertexData[offset + 2]);
-    uint a = uint(VertexData.vertexData[offset + 3]);
+    uint r = uint(inputVertices.vertexByteBuffer[offset + 0]);
+    uint g = uint(inputVertices.vertexByteBuffer[offset + 1]);
+    uint b = uint(inputVertices.vertexByteBuffer[offset + 2]);
+    uint a = uint(inputVertices.vertexByteBuffer[offset + 3]);
 
     return vec4(float(r)/255.0, float(g)/255.0, float(b)/255.0, float(a)/255.0);
+}
+
+vec3 DecompressPosition3FromAABB(uint offset, AxisBox modelBox)
+{
+    int piX = CreateINT16(offset);
+
+    int piY = CreateINT16(offset+2);
+
+    int piZ = CreateINT16(offset+4);
+
+    vec3 unormPos = (((vec3(float(piX), float(piY), float(piZ)) * dx) + 1.0) * 0.5);
+
+    vec3 min =  modelBox.min.xyz;
+    vec3 max =  modelBox.max.xyz;
+
+    vec3 pos = mix(min, max, unormPos);
+
+	return pos.xyz;
 }

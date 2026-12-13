@@ -13,7 +13,7 @@ layout(set = 0, binding = 0) uniform usamplerBuffer globalDebugTypes;
 layout(set = 0, binding = 1, r32ui) uniform uimageBuffer globalDebugTypeIndicesBox;
 layout(set = 0, binding = 2, r32ui) uniform uimageBuffer globalDebugTypeIndicesSphere;
 
-layout(set = 0, binding = 3) buffer globalTypeCounts 
+layout(set = 0, binding = 3) buffer globalDebugTypeCounts 
 {
     uint boxCount;
     uint sphereCount;

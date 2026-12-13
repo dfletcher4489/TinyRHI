@@ -4,11 +4,11 @@
 #include "include/Mesh.iglsl"
 #include "include/Lights.iglsl"
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
 	uint objCount;
 	uint lightCount;
-} gs;
+} gcc;
 
 
 layout(set = 0, binding = 0) uniform usamplerBuffer globalLightGridOffsets;

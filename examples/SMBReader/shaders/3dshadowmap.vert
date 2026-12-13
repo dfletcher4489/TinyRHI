@@ -21,8 +21,8 @@ layout(set = 0, binding = 0) readonly buffer globalMeshDetailsBuffer
 
 layout(set = 0, binding = 1) readonly buffer globalInputVertices
 {
-	uint8_t vertexData[];
-} VertexData;
+	uint8_t vertexByteBuffer[];
+} inputVertices;
 
 #include "include/MeshVertexFetch.iglsl"
 
@@ -145,7 +145,7 @@ void main()
         {
             mat4 MVP = sViewProj.shadowMapViewProj * meshWorld;
         
-            vec4 intPos = vec4(pack6decomp(offset, lGeomDetails.minMaxBox), 1.0f);
+            vec4 intPos = vec4(DecompressPosition3FromAABB(offset, lGeomDetails.minMaxBox), 1.0f);
             
             vec4 outPos = (MVP * intPos);
 

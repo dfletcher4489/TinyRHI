@@ -9,23 +9,21 @@ layout(location = 1) out vec2 rectSize;
 layout(location = 2) flat out uint uiDetails; 
 layout(location = 3) flat out uint objectID; 
 
-layout(set = 0, binding = 0) readonly buffer UIContainers
+layout(set = 0, binding = 0) readonly buffer globalUICPUContainers
 {
     UIContainer renderables[];
-} conts;
+} uiCPUConts;
 
-layout(set = 0, binding = 1) uniform usamplerBuffer uiIndirectionHandles;
+layout(set = 0, binding = 1) uniform usamplerBuffer globalUIIndirectionBuffer;
 
-layout(set = 0, binding = 2) readonly buffer UIRetainedContainers
+layout(set = 0, binding = 2) readonly buffer globalUIGPUResidentContainers
 {
     UIRetainedContainer renderables[];
-} retainedConts;
+} uiGPUConts;
 
 void main()
 {
-    uint uiIndirectionHandle = uint(gl_DrawID);
-
-    uint renderableIndex = uint(texelFetch(uiIndirectionHandles, int(uiIndirectionHandle)).r);
+    uint renderableIndex = uint(texelFetch(globalUIIndirectionBuffer, int(gl_DrawID)).r);
 
     objectID = renderableIndex;
 
@@ -36,9 +34,9 @@ void main()
         vec2(1.0, 1.0)
     );
 
-    vec2 start = retainedConts.renderables[renderableIndex].anchorPoint;
+    vec2 start = uiGPUConts.renderables[renderableIndex].anchorPoint;
 
-    vec2 end = retainedConts.renderables[renderableIndex].absoluteSize;
+    vec2 end = uiGPUConts.renderables[renderableIndex].absoluteSize;
 
     vec2 mixer = poses[gl_VertexIndex];
 
@@ -50,5 +48,5 @@ void main()
 
     adjustedLocalPos = (mixer - 0.5) * 2.0 * end;
 
-    uiDetails = conts.renderables[renderableIndex].bitfields.x;
+    uiDetails = uiCPUConts.renderables[renderableIndex].bitfields.x;
 }

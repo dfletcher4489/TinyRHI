@@ -7,11 +7,11 @@
 #include "include/Lights.iglsl"
 #include "include/Common.iglsl"
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
 	uint objCount;
 	uint lightCount;
-} gs;
+} gcc;
 
 layout(set = 0, binding = 0) writeonly buffer globalCommandsBuffer 
 {
@@ -65,7 +65,7 @@ void main()
 {
 	uint index = (gl_WorkGroupID.x * gl_WorkGroupSize.x) + gl_LocalInvocationID.x;
 
-    if (index >= gs.objCount)  {
+    if (index >= gcc.objCount)  {
         return;
     }
 
@@ -73,7 +73,7 @@ void main()
 
     uint viewableByShadowMap = 0;
 
-    for (uint light = 0; light<gs.lightCount; light++)
+    for (uint light = 0; light<gcc.lightCount; light++)
     {
         uint lType = uint(texelFetch(globalLightTypes, int(light)).r);
 
@@ -100,7 +100,7 @@ void main()
     if (viewableByShadowMap == 0)
     {
         uint invisibleIndex = atomicAdd(cCounts.invisibleCount, 1u);
-        cmdBuffer.commands[gs.objCount-(1+invisibleIndex)].instanceCount = 0;
+        cmdBuffer.commands[gcc.objCount-(1+invisibleIndex)].instanceCount = 0;
         return;
     } 
 

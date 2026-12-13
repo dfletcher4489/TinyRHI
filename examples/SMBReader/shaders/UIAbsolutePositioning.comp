@@ -4,37 +4,37 @@
 
 #include "include/UI.iglsl"
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     uint depthIndex;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) readonly buffer UIContainers
+layout(set = 0, binding = 0) readonly buffer globalUICPUContainers
 {
     UIContainer renderables[];
-} conts;
+} uiCpuConts;
 
-layout(set = 0, binding = 1) readonly buffer DepthOffsets 
+layout(set = 0, binding = 1) readonly buffer globalUIDepthOffsets 
 {
 	uint offsetAtN[DEPTH_MAX];
-} depthOffs;
+} uiDepthOffs;
 
-layout(set = 0, binding = 2) readonly buffer DepthCounts 
+layout(set = 0, binding = 2) readonly buffer globalUIDepthCounts 
 {
 	uint countsAtN[DEPTH_MAX];
-} depthCounts;
+} uiDepthCounts;
 
-layout(set = 0, binding = 3) readonly buffer UIChildrenOffsetss
+layout(set = 0, binding = 3) readonly buffer globalUIChildrenOffsets
 {
     uint childOffsets[];
-} chilsOffs;
+} uiChildOffs;
 
-layout(set = 0, binding = 4) uniform usamplerBuffer uiPositionalIndirectionHandles;
+layout(set = 0, binding = 4) uniform usamplerBuffer globalUIIndirectionBuffer;
 
-layout(set = 0, binding = 5) buffer UIRetainedContainers
+layout(set = 0, binding = 5) buffer globalUIGPUResidentContainers
 {
     UIRetainedContainer renderables[];
-} retainedConts;
+} uiGPUConts;
 
 layout (local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 
@@ -42,20 +42,20 @@ void main()
 {
 	uint lIndex = gl_WorkGroupID.x;
 
-    uint parentLevelCount = depthCounts.countsAtN[gs.depthIndex-1];
-    uint parentLevelOffset = depthOffs.offsetAtN[gs.depthIndex-1] - parentLevelCount;
+    uint parentLevelCount = uiDepthCounts.countsAtN[gcc.depthIndex-1];
+    uint parentLevelOffset = uiDepthOffs.offsetAtN[gcc.depthIndex-1] - parentLevelCount;
 
      if (lIndex >= parentLevelCount)
         return;
 
-    uint currentLevelCount = depthCounts.countsAtN[gs.depthIndex];
-    uint currentLevelOffset = depthOffs.offsetAtN[gs.depthIndex] - currentLevelCount;
+    uint currentLevelCount = uiDepthCounts.countsAtN[gcc.depthIndex];
+    uint currentLevelOffset = uiDepthOffs.offsetAtN[gcc.depthIndex] - currentLevelCount;
 
-    uint parentIndex =  uint(texelFetch(uiPositionalIndirectionHandles, int(parentLevelOffset + lIndex)).r);
+    uint parentIndex =  uint(texelFetch(globalUIIndirectionBuffer, int(parentLevelOffset + lIndex)).r);
 
-    uint childOffset = chilsOffs.childOffsets[parentIndex];
+    uint childOffset = uiChildOffs.childOffsets[parentIndex];
 
-    uvec2 bitfields = conts.renderables[parentIndex].bitfields.xy; 
+    uvec2 bitfields = uiCpuConts.renderables[parentIndex].bitfields.xy; 
 
     uint flags = bitfields.x;
 
@@ -66,18 +66,18 @@ void main()
     float IS_HORIZONTAL = float(orientation == HORIZONTAL_ORIENTATION);
     float IS_VERTICAL = float(orientation == VERTICAL_ORIENTATION);
 
-    vec2 baseAnchorPoint = retainedConts.renderables[parentIndex].anchorPoint;
-    vec2 parentSize = retainedConts.renderables[parentIndex].absoluteSize;
+    vec2 baseAnchorPoint = uiGPUConts.renderables[parentIndex].anchorPoint;
+    vec2 parentSize = uiGPUConts.renderables[parentIndex].absoluteSize;
 
     for (uint i = 0; i<childCount; i++)
     {
-        uint currentIndex =  uint(texelFetch(uiPositionalIndirectionHandles, int(childOffset + i)).r);
+        uint currentIndex =  uint(texelFetch(globalUIIndirectionBuffer, int(childOffset + i)).r);
 
-        vec2 size = retainedConts.renderables[currentIndex].absoluteSize;
-        vec4 padding = conts.renderables[currentIndex].padding;
+        vec2 size = uiGPUConts.renderables[currentIndex].absoluteSize;
+        vec4 padding = uiCpuConts.renderables[currentIndex].padding;
 
-        retainedConts.renderables[currentIndex].anchorPoint.x = (baseAnchorPoint.x + (padding.z * parentSize.x));
-        retainedConts.renderables[currentIndex].anchorPoint.y = (baseAnchorPoint.y + (padding.x * parentSize.y));
+        uiGPUConts.renderables[currentIndex].anchorPoint.x = (baseAnchorPoint.x + (padding.z * parentSize.x));
+        uiGPUConts.renderables[currentIndex].anchorPoint.y = (baseAnchorPoint.y + (padding.x * parentSize.y));
 
         baseAnchorPoint.x += (((size.x + padding.w + padding.z) * parentSize.x) * IS_HORIZONTAL);
         baseAnchorPoint.y += (((size.y + padding.y + padding.x) * parentSize.y) * IS_VERTICAL);

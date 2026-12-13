@@ -10,10 +10,10 @@ layout(location = 2) flat in uint uiDetails;
 layout(location = 3) flat in uint objectID; 
 layout(location = 0) out uint outColor;
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     float aspect;
-} gs;
+} gcc;
 
 void main() 
 {
@@ -25,8 +25,8 @@ void main()
 
     vec2 scaledRectSize = rectSize;
 
-    scaledPos.x *= gs.aspect;
-    scaledRectSize.x *= gs.aspect;
+    scaledPos.x *= gcc.aspect;
+    scaledRectSize.x *= gcc.aspect;
 
     if ((typeSpecData & ROUNDED_CORNERS) == ROUNDED_CORNERS)
     {

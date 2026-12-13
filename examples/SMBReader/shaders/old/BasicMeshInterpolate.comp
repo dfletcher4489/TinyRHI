@@ -6,12 +6,12 @@ struct VertexTex
 	vec4 tex;
 };
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalCameraBuffer 
 {
     float interpolate;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) readonly buffer globalInputVertices
+layout(set = 0, binding = 0) readonly buffer InputVerticesBase
 {
 	VertexTex inBase[];
 };
@@ -32,9 +32,9 @@ void main()
 {
 	uint index = gl_GlobalInvocationID.x;
 
-	OutMorphed[index].pos.x = inBase[index].pos.x * gs.interpolate;
-	OutMorphed[index].pos.y = inBase[index].pos.y * gs.interpolate;
-	OutMorphed[index].pos.z = inBase[index].pos.z * gs.interpolate;
+	OutMorphed[index].pos.x = inBase[index].pos.x * gcc.interpolate;
+	OutMorphed[index].pos.y = inBase[index].pos.y * gcc.interpolate;
+	OutMorphed[index].pos.z = inBase[index].pos.z * gcc.interpolate;
 	OutMorphed[index].pos.w = 1.0f;
 	OutMorphed[index].tex = inBase[index].tex;
 }

@@ -30,8 +30,8 @@ layout(set = 2, binding = 0) readonly buffer globalMeshDetailsBuffer
 
 layout(set = 2, binding = 1) readonly buffer globalInputVertices
 {
-	uint8_t vertexData[];
-} VertexData;
+	uint8_t vertexByteBuffer[];
+} inputVertices;
 
 #include "include/MeshVertexFetch.iglsl"
 
@@ -89,25 +89,25 @@ void main()
 
         if ((comp & COMPONENT_TEXTURES1) == COMPONENT_TEXTURES1)
         {
-            texCoords[0] = converttexcoords16(offset);
+            texCoords[0] = CreateVec2TexCoord16(offset);
             offset += 4;
         }
 
         if ((comp & COMPONENT_TEXTURES2) == COMPONENT_TEXTURES2)
         {
-            texCoords[1] = converttexcoords16(offset);
+            texCoords[1] = CreateVec2TexCoord16(offset);
             offset += 4;
         }
 
         if ((comp & COMPONENT_TEXTURES3) == COMPONENT_TEXTURES3)
         {
-            texCoords[2] = converttexcoords16(offset);
+            texCoords[2] = CreateVec2TexCoord16(offset);
             offset += 4;
         }
 
         if ((comp&COMPONENT_NORMAL)==COMPONENT_NORMAL)
         {
-            normal = normalMatrix * convertnormal(offset);
+            normal = normalMatrix * DecompressNormal(offset);
             offset += 4;
         }
 
@@ -128,7 +128,7 @@ void main()
         if (((comp & COMPONENT_POSITION4) == COMPONENT_POSITION4) || ((comp & COMPONENT_POSITION3) == COMPONENT_POSITION3))
         {
             mat4 VP = cData.proj * cData.view;
-            vec4 intPos = vec4(pack6decomp(offset, lGeomDetails.minMaxBox), 1.0f);
+            vec4 intPos = vec4(DecompressPosition3FromAABB(offset, lGeomDetails.minMaxBox), 1.0f);
             gl_Position = VP * worldMatrix * intPos;
             worldPosition = worldMatrix * intPos;
         }
@@ -142,19 +142,19 @@ void main()
 
         if ((comp & COMPONENT_TEXTURES1) == COMPONENT_TEXTURES1)
         {
-            texCoords[0] = vec2(ReconstructVEC3(offset).xy);
+            texCoords[0] = ReconstructVEC2(offset);
             offset += 8;
         }
 
         if ((comp & COMPONENT_TEXTURES2) == COMPONENT_TEXTURES2)
         {
-            texCoords[1] = vec2(ReconstructVEC3(offset).xy);
+            texCoords[1] = ReconstructVEC2(offset);
             offset += 8;
         }
 
         if ((comp & COMPONENT_TEXTURES3) == COMPONENT_TEXTURES3)
         {
-            texCoords[2] = vec2(ReconstructVEC3(offset).xy);
+            texCoords[2] = ReconstructVEC2(offset);
             offset += 8;
         }
 

@@ -4,24 +4,24 @@
 
 #include "include/UI.iglsl"
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     uint count;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) readonly buffer UIContainers
+layout(set = 0, binding = 0) readonly buffer globalUICPUContainers
 {
     UIContainer renderables[];
-} conts;
+} uiCPUConts;
 
-layout(set = 0, binding = 1, r32ui) uniform uimageBuffer UITextToContainerID;
+layout(set = 0, binding = 1, r32ui) uniform uimageBuffer globalUITextToContainerID;
 
-layout(set = 0, binding = 2) buffer UITextElementCount
+layout(set = 0, binding = 2) buffer globalUITextElementCount
 {
     uint count;
 } uiTextElementCount;
 
-layout(set = 0, binding = 3) buffer UITextGenerationDispatchCommands
+layout(set = 0, binding = 3) buffer globalUITextGenerationDispatchCommands
 {
     uint x;
     uint y;
@@ -50,9 +50,9 @@ void main()
 
     uint groupVisibleIndex = gl_WorkGroupSize.x;
 
-    if (lIndex < gs.count)
+    if (lIndex < gcc.count)
     {
-        uint bitfields = conts.renderables[lIndex].bitfields.z;
+        uint bitfields = uiCPUConts.renderables[lIndex].bitfields.z;
 
         uint hasText = GET_HAS_TEXT(bitfields);
 
@@ -74,7 +74,7 @@ void main()
     {
         uint absoluteOffset = groupIndex + groupVisibleIndex;
 
-        imageStore(UITextToContainerID, int(absoluteOffset), uvec4(lIndex, 0, 0, 0));
+        imageStore(globalUITextToContainerID, int(absoluteOffset), uvec4(lIndex, 0, 0, 0));
     }
 
 	return;

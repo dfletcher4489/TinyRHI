@@ -4,16 +4,16 @@
 
 #include "include/UI.iglsl"
 
-layout(push_constant) uniform GlobalContext {
+layout(push_constant) uniform globalConstantContext {
     uint count;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) readonly buffer UIContainers
+layout(set = 0, binding = 0) readonly buffer globalUICPUContainers
 {
     UIContainer renderables[];
 } conts;
 
-layout(set = 0, binding = 1) buffer DepthOffsets {
+layout(set = 0, binding = 1) buffer globalUIDepthOffsets {
 	uint offsetAtN[DEPTH_MAX];
 } depths;
 
@@ -22,10 +22,10 @@ layout(set = 0, binding = 2) readonly buffer UIChildrenCounts
     uint childCounts[];
 } chilsCounts;
 
-layout(set = 0, binding = 3) writeonly buffer UIChildrenOffsets
+layout(set = 0, binding = 3) writeonly buffer globalUIChildrenOffsets
 {
     uint childOffsets[];
-} chilsOffs;
+} uiChildOffs;
 
 layout (local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
 
@@ -33,7 +33,7 @@ void main()
 {
 	uint lIndex =  gl_LocalInvocationID.x;
 
-    if (lIndex >= gs.count)
+    if (lIndex >= gcc.count)
         return;
 
     uint bitfield = conts.renderables[lIndex].bitfields.x;
@@ -44,7 +44,7 @@ void main()
 
     uint childDepthOffset = atomicAdd(depths.offsetAtN[contDepth], childCount);
 
-    chilsOffs.childOffsets[lIndex] = childDepthOffset; 
+    uiChildOffs.childOffsets[lIndex] = childDepthOffset; 
 
 	return;
 }

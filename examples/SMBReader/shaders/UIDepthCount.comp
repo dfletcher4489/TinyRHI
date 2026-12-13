@@ -4,20 +4,20 @@
 
 #include "include/UI.iglsl"
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     uint count;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) buffer UIContainers
+layout(set = 0, binding = 0) buffer globalUICPUContainers
 {
     UIContainer renderables[];
-} conts;
+} uiCPUConts;
 
-layout(set = 0, binding = 1) writeonly buffer Counts 
+layout(set = 0, binding = 1) writeonly buffer globalUIDepthCounts
 {
 	uint countsAtN[DEPTH_MAX];
-} counts;
+} uiDepthCounts;
 
 shared uint sharedCount[DEPTH_MAX];
 
@@ -37,10 +37,10 @@ void main()
 
      barrier();
 
-    if (lIndex >= gs.count)
+    if (lIndex >= gcc.count)
         return;
 
-    uvec4 bitfield = conts.renderables[lIndex].bitfields;
+    uvec4 bitfield = uiCPUConts.renderables[lIndex].bitfields;
 
     uint contDepth = GET_DEPTH(bitfield.x);
 
@@ -52,7 +52,7 @@ void main()
     {
         for (uint i = 0; i<DEPTH_MAX; i++)
         {
-            atomicAdd(counts.countsAtN[i], sharedCount[i]);
+            atomicAdd(uiDepthCounts.countsAtN[i], sharedCount[i]);
         }
     }
 

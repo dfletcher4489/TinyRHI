@@ -13,17 +13,17 @@ layout(push_constant) uniform MeshContext
     mat4 world;
 } mesh;
 
-layout(set = 0, binding = 0) uniform GlobalContext 
+layout(set = 0, binding = 0) uniform globalCameraBuffer 
 {
     mat4 view;
     mat4 proj;
     mat4 world;
 	Frustum f;
-} gs;
+} gcc;
 
 void main()
 {
-	vec4 pos = (gs.proj * gs.view * mesh.world * vec4(position, 1.0));
+	vec4 pos = (gcc.proj * gcc.view * mesh.world * vec4(position, 1.0));
 
 	gl_Position = pos;
 }

@@ -11,23 +11,21 @@ layout(location = 3) out vec2 rectSize;
 layout(location = 4) flat out uint uiDetails; 
 layout(location = 5) flat out uvec4 uiRetainedData;
 
-layout(set = 0, binding = 0) readonly buffer UIContainers
+layout(set = 0, binding = 0) readonly buffer globalUICPUContainers
 {
     UIContainer renderables[];
-} conts;
+} uiCPUConts;
 
-layout(set = 0, binding = 1) uniform usamplerBuffer uiIndirectionHandles;
+layout(set = 0, binding = 1) uniform usamplerBuffer globalUIIndirectionBuffer;
 
-layout(set = 0, binding = 2) readonly buffer UIRetainedContainers
+layout(set = 0, binding = 2) readonly buffer globalUIGPUResidentContainers
 {
     UIRetainedContainer renderables[];
-} retainedConts;
+} uiGPUConts;
 
 void main()
 {
-    uint uiIndirectionHandle = uint(gl_DrawID);
-
-    uint renderableIndex =  uint(texelFetch(uiIndirectionHandles, int(uiIndirectionHandle)).r);
+    uint renderableIndex =  uint(texelFetch(globalUIIndirectionBuffer, int(gl_DrawID)).r);
 
     vec2 poses[4] = vec2[](
         vec2(0.0, 0.0),
@@ -36,9 +34,9 @@ void main()
         vec2(1.0, 1.0)
     );
 
-    vec2 start = retainedConts.renderables[renderableIndex].anchorPoint;
+    vec2 start = uiGPUConts.renderables[renderableIndex].anchorPoint;
 
-    vec2 end = retainedConts.renderables[renderableIndex].absoluteSize;
+    vec2 end = uiGPUConts.renderables[renderableIndex].absoluteSize;
 
     vec2 mixer = poses[gl_VertexIndex];
 
@@ -46,15 +44,15 @@ void main()
 
     gl_Position = vec4(pos, 0.0, 1.0);
 
-    backGroundColor = conts.renderables[renderableIndex].color;
+    backGroundColor = uiCPUConts.renderables[renderableIndex].color;
 
     rectSize = end;
 
     adjustedLocalPos = (mixer - 0.5) * 2.0 * end;
 
-    uiDetails = conts.renderables[renderableIndex].bitfields.x;
+    uiDetails = uiCPUConts.renderables[renderableIndex].bitfields.x;
 
-    uiAncillaryData = conts.renderables[renderableIndex].packedData;
+    uiAncillaryData = uiCPUConts.renderables[renderableIndex].packedData;
 
-    uiRetainedData = retainedConts.renderables[renderableIndex].retainedDrawData;
+    uiRetainedData = uiGPUConts.renderables[renderableIndex].retainedDrawData;
 }

@@ -8,23 +8,23 @@ layout(location = 0) out vec4 textColor;
 layout(location = 1) out vec2 textCoords;
 layout(location = 2) flat out uint fontIndex;
 
-layout(set = 0, binding = 0) readonly buffer UIContainers
+layout(set = 0, binding = 0) readonly buffer globalUICPUContainers
 {
     UIContainer renderables[];
 } conts;
 
-layout(set = 0, binding = 1) readonly buffer UITextVertices 
+layout(set = 0, binding = 1) readonly buffer globalUITextVertices 
 {
 	UITextVertex textVerts[];
-} textVertices;
+} uiTextVertices;
 
-layout(set = 0, binding = 4) uniform usamplerBuffer UITextToContainerID;
+layout(set = 0, binding = 4) uniform usamplerBuffer globalUITextToContainerID;
 
 void main()
 {
     uint drawID = gl_DrawID;
 
-    uint uiIndex = uint(texelFetch(UITextToContainerID, int(drawID)).r);
+    uint uiIndex = uint(texelFetch(globalUITextToContainerID, int(drawID)).r);
 
     uvec2 bitfields = conts.renderables[uiIndex].bitfields.zw;
 
@@ -47,7 +47,7 @@ void main()
 
     uint vertOffset = textOffset * 4;
 
-    UITextVertex vert = textVertices.textVerts[vertOffset + inTexVertOffset + textIndices[currentVertLocation]];
+    UITextVertex vert = uiTextVertices.textVerts[vertOffset + inTexVertOffset + textIndices[currentVertLocation]];
 
     vec2 outVert = 2.0 * vert.pos - 1.0; 
 

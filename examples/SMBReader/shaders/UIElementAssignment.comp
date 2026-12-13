@@ -4,27 +4,27 @@
 
 #include "include/UI.iglsl"
 
-layout(push_constant) uniform GlobalContext 
+layout(push_constant) uniform globalConstantContext 
 {
     uint count;
-} gs;
+} gcc;
 
-layout(set = 0, binding = 0) readonly buffer UIContainers
+layout(set = 0, binding = 0) readonly buffer globalUICPUContainers
 {
     UIContainer renderables[];
-} conts;
+} uiCPUConts;
 
-layout(set = 0, binding = 1) readonly buffer UIChildrenOffsetss
+layout(set = 0, binding = 1) readonly buffer globalUIChildrenOffsets
 {
     uint childOffsets[];
-} chilsOffs;
+} uiChildOffs;
 
-layout(set = 0, binding = 2, r32ui) uniform uimageBuffer uiPositionalIndirectionHandles;
+layout(set = 0, binding = 2, r32ui) uniform uimageBuffer globalUIIndirectionBuffer;
 
-layout(set = 0, binding = 3) buffer DepthOffsets 
+layout(set = 0, binding = 3) buffer globalUIDepthOffsets 
 {
 	uint offsetAtN[DEPTH_MAX];
-} depths;
+} uiDepthOffs;
 
 layout (local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
 
@@ -32,26 +32,26 @@ void main()
 {
 	uint lIndex =  gl_LocalInvocationID.x + (gl_WorkGroupSize.x * gl_WorkGroupID.x);
 
-    if (lIndex >= gs.count)
+    if (lIndex >= gcc.count)
         return;
 
-    uint bitfields = conts.renderables[lIndex].bitfields.y;
+    uint bitfields = uiCPUConts.renderables[lIndex].bitfields.y;
 
     uint parentIndex = GET_PARENT_INDEX(bitfields);
 
     if (parentIndex == NO_PARENT)
     {
-        uint rootIndex = atomicAdd(depths.offsetAtN[0], 1u);
+        uint rootIndex = atomicAdd(uiDepthOffs.offsetAtN[0], 1u);
 
-        imageStore(uiPositionalIndirectionHandles, int(rootIndex), uvec4(lIndex, 0, 0, 0));
+        imageStore(globalUIIndirectionBuffer, int(rootIndex), uvec4(lIndex, 0, 0, 0));
     }
     else
     {
         uint childIndex = GET_CHILD_INDEX(bitfields) - 1;
 
-        uint parentChildOffset = chilsOffs.childOffsets[parentIndex];
+        uint parentChildOffset = uiChildOffs.childOffsets[parentIndex];
 
-        imageStore(uiPositionalIndirectionHandles, int(parentChildOffset + childIndex), uvec4(lIndex, 0, 0, 0));
+        imageStore(globalUIIndirectionBuffer, int(parentChildOffset + childIndex), uvec4(lIndex, 0, 0, 0));
     }
 
 	return;

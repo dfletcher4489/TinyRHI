@@ -8,42 +8,42 @@
 
 #define BITMAP_FONT_BOTTOM_ADJUSTED 2
 
-layout(set = 0, binding = 0) readonly buffer UIContainers
+layout(set = 0, binding = 0) readonly buffer globalUICPUContainers
 {
     UIContainer renderables[];
-} conts;
+} uiCPUConts;
 
-layout(set = 0, binding = 1) readonly buffer UIRetainedContainers
+layout(set = 0, binding = 1) readonly buffer globalUIGPUResidentContainers
 {
     UIRetainedContainer renderables[];
-} retainedConts;
+} uiGPUConts;
 
-layout(set = 0, binding = 2) uniform usamplerBuffer UITextToContainerID;
+layout(set = 0, binding = 2) uniform usamplerBuffer globalUITextToContainerID;
 
-layout(set = 0, binding = 3) readonly buffer UITextPool 
+layout(set = 0, binding = 3) readonly buffer globalUITextPool 
 {
 	uint8_t text[];
-} textPool;
+} uiTextCharsPool;
 
-layout(set = 0, binding = 4) readonly buffer FontData
+layout(set = 0, binding = 4) readonly buffer globalFontStructData
 {
     FontDataStruct fData[];  
-} fData;
+} fontStructData;
 
-layout(set = 0, binding = 5) writeonly buffer UITextVertices 
+layout(set = 0, binding = 5) writeonly buffer globalUITextVertices 
 {
 	UITextVertex textVerts[];
-} textVertices;
+} uiTextVertices;
 
-layout(set = 0, binding = 6) writeonly buffer commands
+layout(set = 0, binding = 6) writeonly buffer globalCommandsBuffer
 {
     VertexIndirectCommand command[];
-} comStructs;
+} commandsBuffer;
 
-layout(set = 0, binding = 7) readonly buffer FontWidths
+layout(set = 0, binding = 7) readonly buffer globalFontWidths
 {
     int fontWidths[];
-} fontWidths;
+} fw;
 
 layout (local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 
@@ -51,9 +51,9 @@ void main()
 {
     uint lIndex =  gl_WorkGroupID.x;
 
-    uint uiIndex = uint(texelFetch(UITextToContainerID, int(lIndex)).r);
+    uint uiIndex = uint(texelFetch(globalUITextToContainerID, int(lIndex)).r);
 
-    uvec2 bitfields = conts.renderables[uiIndex].bitfields.zw;
+    uvec2 bitfields = uiCPUConts.renderables[uiIndex].bitfields.zw;
 
     uint textSize = GET_TEXT_SIZE(bitfields.x);
 
@@ -67,11 +67,11 @@ void main()
     
     float bottomPad = GET_TEXT_INFO_BOTTOM_PAD(bitfields.y);
 
-    vec2 uiSize = retainedConts.renderables[uiIndex].absoluteSize; 
+    vec2 uiSize = uiGPUConts.renderables[uiIndex].absoluteSize; 
   
-    vec2 uiStart = retainedConts.renderables[uiIndex].anchorPoint; 
+    vec2 uiStart = uiGPUConts.renderables[uiIndex].anchorPoint; 
 
-    FontDataStruct mainFontData = fData.fData[fontIndex];
+    FontDataStruct mainFontData = fontStructData.fData[fontIndex];
 
     vec2 fontScale = vec2(requestedFontSize / float(mainFontData.cellWidth), requestedFontSize / float(mainFontData.cellHeight));
 
@@ -106,7 +106,7 @@ void main()
             break;
         }
 
-        uint letter = uint(textPool.text[i+textOffset]); 
+        uint letter = uint(uiTextCharsPool.text[i+textOffset]); 
 
         if (letter < mainFontData.startingChar)
         {
@@ -119,7 +119,7 @@ void main()
 
         uint ty = (letter /  mainFontData.lettersPerRow);
 
-        float letterwidth = float(fontWidths.fontWidths[letter+mainFontData.fontWidthOffset]);
+        float letterwidth = float(fw.fontWidths[letter+mainFontData.fontWidthOffset]);
 
         float textHorizontalStride = (uiSize.x * invAspect * ((letterwidth * fontScale.x) / drawWidthHeight.x));
 
@@ -140,24 +140,24 @@ void main()
 
         vec2 st2 = cxy2 / fPicWidthHeight; 
 
-        textVertices.textVerts[iter+0].pos = vec2(left, top);
-        textVertices.textVerts[iter+0].texCoords = st1;
-        textVertices.textVerts[iter+1].pos = vec2(right, top);
-        textVertices.textVerts[iter+1].texCoords = vec2(st2.x, st1.y);
-        textVertices.textVerts[iter+2].pos = vec2(left, bottom);
-        textVertices.textVerts[iter+2].texCoords = vec2(st1.x, st2.y);
-        textVertices.textVerts[iter+3].pos = vec2(right, bottom);
-        textVertices.textVerts[iter+3].texCoords = st2;
+        uiTextVertices.textVerts[iter+0].pos = vec2(left, top);
+        uiTextVertices.textVerts[iter+0].texCoords = st1;
+        uiTextVertices.textVerts[iter+1].pos = vec2(right, top);
+        uiTextVertices.textVerts[iter+1].texCoords = vec2(st2.x, st1.y);
+        uiTextVertices.textVerts[iter+2].pos = vec2(left, bottom);
+        uiTextVertices.textVerts[iter+2].texCoords = vec2(st1.x, st2.y);
+        uiTextVertices.textVerts[iter+3].pos = vec2(right, bottom);
+        uiTextVertices.textVerts[iter+3].texCoords = st2;
 
         iter += 4;
 
         textCurrPos.x += textHorizontalStride;
     }
 
-    comStructs.command[lIndex].vertexCount = i * 6; 
-    comStructs.command[lIndex].firstVertex = 0; 
-    comStructs.command[lIndex].instanceCount = 1;
-    comStructs.command[lIndex].firstInstance = 0;
+    commandsBuffer.command[lIndex].vertexCount = i * 6; 
+    commandsBuffer.command[lIndex].firstVertex = 0; 
+    commandsBuffer.command[lIndex].instanceCount = 1;
+    commandsBuffer.command[lIndex].firstInstance = 0;
 
 	return;
 }

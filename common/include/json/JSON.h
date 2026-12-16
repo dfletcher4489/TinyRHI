@@ -9,6 +9,14 @@
 
 #define JSON_MAX_STRING_INPUT 260
 
+struct FileCursor
+{
+	char fetchedData[512];
+	OSFileHandle* file;
+	int fetchIter;
+	int fetchSize;
+};
+
 enum JSONType
 {
 	START_OBJECT = 1,
@@ -46,12 +54,14 @@ struct JSONToken
 	JSONToken* next;
 };
 
-struct FileCursor
+struct JSONObject
 {
-	char fetchedData[512];
-	OSFileHandle* file;
-	int fetchIter;
-	int fetchSize;
+	uint32_t childrenCount;
+	uint32_t hashCode;
+	StringView view;
+	JSONParseNumericType numericType;
+	JSONObject* children;
+	JSONObject* nextSibling;
 };
 
 static constexpr uint32_t jsonhash(const char* str)
@@ -68,6 +78,7 @@ static constexpr uint32_t jsonhash(const char* str)
 }
 
 JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scratch, int* errorCode);
+JSONObject* JSONFromTokenToObjects(JSONToken* tokenHead, Allocator* scratch, int* errorCode, int stackDepth);
 
 int FileCursorRead(FileCursor* cursor, uint32_t cursorReadSize, char* buffer);
 int FileCursorSeek(FileCursor* cursor, uint64_t cursorSeekPosition);

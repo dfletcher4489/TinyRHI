@@ -241,11 +241,191 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 
 		next = next->next;
 	}
+
 	*/
+
+	JSONFromTokenToObjects(traversalFSM.head.next, scratch, errorCode, 50);
 
 	*errorCode = cursorReadErr;
 
 	return traversalFSM.head.next;
+}
+
+JSONObject* AllocateEmptyJSONObject(Allocator* scratch)
+{
+	JSONObject* ret = (JSONObject*)scratch->Allocate(sizeof(JSONObject), alignof(JSONObject));
+
+	*ret = {};
+
+	return ret;
+}
+
+#define MAX_NESTED_ARRAY_DEPTH 5
+
+struct ArrayElementIterator
+{
+	JSONObject** prevPointerToNext;
+	uint32_t count;
+};
+
+struct StackLocationAndCount
+{
+	int location;
+	int count;
+};
+
+JSONObject* JSONFromTokenToObjects(JSONToken* tokenHead, Allocator* scratch, int* errorCode, int stackDepth)
+{
+	JSONObject** prevChildStack = (JSONObject**)scratch->Allocate(sizeof(JSONObject*) * stackDepth);
+
+	StackLocationAndCount* stackHead = (StackLocationAndCount*)scratch->Allocate(sizeof(StackLocationAndCount) * stackDepth);
+
+	ArrayElementIterator* prevArrayElement = (ArrayElementIterator*)scratch->Allocate(sizeof(ArrayElementIterator) * MAX_NESTED_ARRAY_DEPTH);
+
+	int stackCntAndObjPtr = 0;
+
+	int childStackPointer = 0;
+
+	int insideArray = 0;
+
+	int objectInsideArray = 0;
+
+	prevChildStack[0] = nullptr;
+
+	JSONToken* traverse = tokenHead;
+
+	while (traverse)
+	{
+		switch (traverse->type)
+		{
+		case START_OBJECT:
+		{
+			JSONObject* obj = AllocateEmptyJSONObject(scratch);
+
+			prevChildStack[childStackPointer++] = obj;
+
+			stackHead[stackCntAndObjPtr].count = 0;
+			stackHead[stackCntAndObjPtr++].location = childStackPointer - 1;
+
+			if (insideArray && insideArray >= objectInsideArray)
+			{
+				objectInsideArray++;
+			}
+
+			break;
+		}
+		default:
+		{
+			if (prevChildStack[0])
+			{
+				switch (traverse->type)
+				{
+				case KEY:
+				{
+					JSONObject* obj = AllocateEmptyJSONObject(scratch);
+
+					if (stackCntAndObjPtr > 0 && !prevChildStack[stackHead[stackCntAndObjPtr - 1].location]->children)
+					{
+						prevChildStack[stackHead[stackCntAndObjPtr - 1].location]->children = obj;
+						prevChildStack[childStackPointer++] = obj;
+						stackHead[stackCntAndObjPtr - 1].count++;
+					}
+					else if (!prevChildStack[childStackPointer - 1]->nextSibling)
+					{
+						prevChildStack[childStackPointer - 1]->nextSibling = obj;
+						prevChildStack[childStackPointer++] = obj;
+						stackHead[stackCntAndObjPtr - 1].count++;
+					}
+
+					obj->view = traverse->view;
+					obj->hashCode = traverse->hashCode;
+
+					break;
+				}
+				case VALUE | INTEGER_TYPE:
+				case VALUE | FLOAT_TYPE:
+				case VALUE:
+				{
+					JSONObject* obj = AllocateEmptyJSONObject(scratch);
+
+					obj->view = traverse->view;
+					obj->hashCode = traverse->hashCode;
+					obj->numericType = traverse->numericType;
+
+					if (objectInsideArray < insideArray)
+					{
+						*prevArrayElement[insideArray - 1].prevPointerToNext = obj;
+						prevArrayElement[insideArray - 1].prevPointerToNext = &obj->nextSibling;
+						prevArrayElement[insideArray - 1].count++;
+					}
+					else
+					{
+						prevChildStack[childStackPointer - 1]->children = obj;
+						prevChildStack[childStackPointer - 1]->childrenCount = 1;
+					}
+
+					break;
+				}
+				case START_OBJECT | VALUE:
+				{
+					stackHead[stackCntAndObjPtr].count = 0;
+					stackHead[stackCntAndObjPtr++].location = childStackPointer - 1;
+
+					if (insideArray)
+					{
+						objectInsideArray++;
+					}
+
+					break;
+				}
+				case END_OBJECT:
+				{
+					prevChildStack[stackHead[stackCntAndObjPtr - 1].location]->childrenCount = stackHead[stackCntAndObjPtr - 1].count;
+
+					childStackPointer -= stackHead[stackCntAndObjPtr - 1].count;
+
+					if (insideArray)
+					{
+						if (insideArray >= objectInsideArray)
+						{
+							*prevArrayElement[insideArray - 1].prevPointerToNext = prevChildStack[stackHead[stackCntAndObjPtr - 1].location];
+							prevArrayElement[insideArray - 1].prevPointerToNext = &prevChildStack[stackHead[stackCntAndObjPtr - 1].location]->nextSibling;
+							prevArrayElement[insideArray - 1].count++;
+							childStackPointer--;
+						}
+
+						objectInsideArray--;
+					}
+
+					stackCntAndObjPtr--;
+
+					break;
+				}
+				case START_OF_ARRAY | VALUE:
+				{
+					prevArrayElement[insideArray].prevPointerToNext = &prevChildStack[childStackPointer - 1]->children;
+					prevArrayElement[insideArray].count = 0;
+					stackHead[stackCntAndObjPtr].location = childStackPointer - 1;
+					stackHead[stackCntAndObjPtr++].count = 0;
+					insideArray++;
+					break;
+				}
+				case END_OF_ARRAY:
+				{
+					prevChildStack[stackHead[stackCntAndObjPtr - 1].location]->childrenCount = prevArrayElement[insideArray - 1].count;
+					stackCntAndObjPtr--;
+					insideArray--;
+					break;
+				}
+				}
+			}
+		}
+		}
+
+		traverse = traverse->next;
+	}
+
+	return prevChildStack[0];
 }
 
 void JSONParseAddNewItem(JSONParseTraversalFSM* fsm, JSONToken* newItem, uint32_t type, uint32_t hash, JSONParseNumericType numeric)

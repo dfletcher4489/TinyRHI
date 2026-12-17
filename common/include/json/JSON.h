@@ -54,9 +54,15 @@ struct JSONToken
 	JSONToken* next;
 };
 
+#define JSON_OBJECT_IS_OBJECT(val) ((val) |= (1u<<31u))
+#define JSON_OBJECT_IS_ARRAY(val) ((val) |= (1u<<30u))
+#define GET_JSON_OBJECT_IS_OBJECT(val) (((val) & (1u<<31u)) >> 31u)
+#define GET_JSON_OBJECT_IS_ARRAY(val) (((val) & (1u<<30u)) >> 30u)
+#define GET_JSON_OBJECT_CHILD_COUNT(val) ((val) & ~(3u<<30u))
+
 struct JSONObject
 {
-	uint32_t childrenCount;
+	uint32_t childrenCountJSONType;
 	uint32_t hashCode;
 	StringView view;
 	JSONParseNumericType numericType;

@@ -18,10 +18,26 @@ struct JSONParseTraversalFSM
 	JSONToken* traversalPrev = &head;
 };
 
+struct JSONFrame
+{
+	JSONObject* head;
+	JSONObject** nextPtr;
+	int childCount = 0;
+	bool isArray = false;
+	bool isKey = false;
+	bool isObject = false;
+};
+
 static int JSONParseReadAndHashString(FileCursor* cursor, uint32_t* hashCode, JSONStringView* strView);
 static void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONToken* element);
 static void JSONParseAddNewItem(JSONParseTraversalFSM* fsm, JSONToken* newItem, uint32_t type, uint32_t hash, JSONParseNumericType numeric);
 static void JSONParsePrintType(uint32_t type);
+static void AppendToStack(JSONFrame* stack, int stackPtr, JSONObject* obj);
+static void PopConditionalKeyFromFrameStack(JSONFrame* stack, int& stackPtr);
+static void PopConditionalArrayFromFrameStack(JSONFrame* stack, int& stackPtr);
+static void PopFromFrameStack(JSONFrame* stack, int& stackPtr);
+static void PushOnFrameStack(JSONFrame* stack, int& stackPtr, JSONObject* obj, bool isArray, bool isKey, bool isObject);
+static JSONObject* AllocateEmptyJSONObject(Allocator* scratch);
 
 JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scratch, int* errorCode)
 {
@@ -244,53 +260,16 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 
 	*/
 
-	JSONFromTokenToObjects(traversalFSM.head.next, scratch, errorCode, 50);
-
 	*errorCode = cursorReadErr;
 
 	return traversalFSM.head.next;
 }
 
-JSONObject* AllocateEmptyJSONObject(Allocator* scratch)
-{
-	JSONObject* ret = (JSONObject*)scratch->Allocate(sizeof(JSONObject), alignof(JSONObject));
-
-	*ret = {};
-
-	return ret;
-}
-
-#define MAX_NESTED_ARRAY_DEPTH 5
-
-struct ArrayElementIterator
-{
-	JSONObject** prevPointerToNext;
-	uint32_t count;
-};
-
-struct StackLocationAndCount
-{
-	int location;
-	int count;
-};
-
 JSONObject* JSONFromTokenToObjects(JSONToken* tokenHead, Allocator* scratch, int* errorCode, int stackDepth)
 {
-	JSONObject** prevChildStack = (JSONObject**)scratch->Allocate(sizeof(JSONObject*) * stackDepth);
+	JSONFrame* stack = (JSONFrame*)scratch->CAllocate(sizeof(JSONFrame) * stackDepth);
 
-	StackLocationAndCount* stackHead = (StackLocationAndCount*)scratch->Allocate(sizeof(StackLocationAndCount) * stackDepth);
-
-	ArrayElementIterator* prevArrayElement = (ArrayElementIterator*)scratch->Allocate(sizeof(ArrayElementIterator) * MAX_NESTED_ARRAY_DEPTH);
-
-	int stackCntAndObjPtr = 0;
-
-	int childStackPointer = 0;
-
-	int insideArray = 0;
-
-	int objectInsideArray = 0;
-
-	prevChildStack[0] = nullptr;
+	int stackPointer = 0;
 
 	JSONToken* traverse = tokenHead;
 
@@ -302,130 +281,84 @@ JSONObject* JSONFromTokenToObjects(JSONToken* tokenHead, Allocator* scratch, int
 		{
 			JSONObject* obj = AllocateEmptyJSONObject(scratch);
 
-			prevChildStack[childStackPointer++] = obj;
+			AppendToStack(stack, stackPointer, obj);
 
-			stackHead[stackCntAndObjPtr].count = 0;
-			stackHead[stackCntAndObjPtr++].location = childStackPointer - 1;
-
-			if (insideArray && insideArray >= objectInsideArray)
-			{
-				objectInsideArray++;
-			}
+			PushOnFrameStack(stack, stackPointer, obj, false, false, true);
 
 			break;
 		}
-		default:
+		case KEY:
 		{
-			if (prevChildStack[0])
-			{
-				switch (traverse->type)
-				{
-				case KEY:
-				{
-					JSONObject* obj = AllocateEmptyJSONObject(scratch);
+			JSONObject* obj = AllocateEmptyJSONObject(scratch);
 
-					if (stackCntAndObjPtr > 0 && !prevChildStack[stackHead[stackCntAndObjPtr - 1].location]->children)
-					{
-						prevChildStack[stackHead[stackCntAndObjPtr - 1].location]->children = obj;
-						prevChildStack[childStackPointer++] = obj;
-						stackHead[stackCntAndObjPtr - 1].count++;
-					}
-					else if (!prevChildStack[childStackPointer - 1]->nextSibling)
-					{
-						prevChildStack[childStackPointer - 1]->nextSibling = obj;
-						prevChildStack[childStackPointer++] = obj;
-						stackHead[stackCntAndObjPtr - 1].count++;
-					}
+			AppendToStack(stack, stackPointer, obj);
 
-					obj->view = traverse->view;
-					obj->hashCode = traverse->hashCode;
+			PushOnFrameStack(stack, stackPointer, obj, false, true, false);
 
-					break;
-				}
-				case VALUE | INTEGER_TYPE:
-				case VALUE | FLOAT_TYPE:
-				case VALUE:
-				{
-					JSONObject* obj = AllocateEmptyJSONObject(scratch);
+			obj->view = traverse->view;
+			obj->hashCode = traverse->hashCode;
 
-					obj->view = traverse->view;
-					obj->hashCode = traverse->hashCode;
-					obj->numericType = traverse->numericType;
+			break;
+		}
+		case VALUE | INTEGER_TYPE:
+		case VALUE | FLOAT_TYPE:
+		case VALUE:
+		{
+			JSONObject* obj = AllocateEmptyJSONObject(scratch);
 
-					if (objectInsideArray < insideArray)
-					{
-						*prevArrayElement[insideArray - 1].prevPointerToNext = obj;
-						prevArrayElement[insideArray - 1].prevPointerToNext = &obj->nextSibling;
-						prevArrayElement[insideArray - 1].count++;
-					}
-					else
-					{
-						prevChildStack[childStackPointer - 1]->children = obj;
-						prevChildStack[childStackPointer - 1]->childrenCount = 1;
-					}
+			AppendToStack(stack, stackPointer, obj);
 
-					break;
-				}
-				case START_OBJECT | VALUE:
-				{
-					stackHead[stackCntAndObjPtr].count = 0;
-					stackHead[stackCntAndObjPtr++].location = childStackPointer - 1;
+			PopConditionalArrayFromFrameStack(stack, stackPointer);
 
-					if (insideArray)
-					{
-						objectInsideArray++;
-					}
+			obj->view = traverse->view;
+			obj->hashCode = traverse->hashCode;
+			obj->numericType = traverse->numericType;
 
-					break;
-				}
-				case END_OBJECT:
-				{
-					prevChildStack[stackHead[stackCntAndObjPtr - 1].location]->childrenCount = stackHead[stackCntAndObjPtr - 1].count;
+			break;
+		}
+		case START_OBJECT | VALUE:
+		{
+			JSONObject* obj = AllocateEmptyJSONObject(scratch);
 
-					childStackPointer -= stackHead[stackCntAndObjPtr - 1].count;
+			AppendToStack(stack, stackPointer, obj);
 
-					if (insideArray)
-					{
-						if (insideArray >= objectInsideArray)
-						{
-							*prevArrayElement[insideArray - 1].prevPointerToNext = prevChildStack[stackHead[stackCntAndObjPtr - 1].location];
-							prevArrayElement[insideArray - 1].prevPointerToNext = &prevChildStack[stackHead[stackCntAndObjPtr - 1].location]->nextSibling;
-							prevArrayElement[insideArray - 1].count++;
-							childStackPointer--;
-						}
+			PushOnFrameStack(stack, stackPointer, obj, false, false, true);
 
-						objectInsideArray--;
-					}
+			break;
+		}
+		case END_OBJECT:
+		{
+			PopFromFrameStack(stack, stackPointer);
 
-					stackCntAndObjPtr--;
+			PopConditionalKeyFromFrameStack(stack, stackPointer);
 
-					break;
-				}
-				case START_OF_ARRAY | VALUE:
-				{
-					prevArrayElement[insideArray].prevPointerToNext = &prevChildStack[childStackPointer - 1]->children;
-					prevArrayElement[insideArray].count = 0;
-					stackHead[stackCntAndObjPtr].location = childStackPointer - 1;
-					stackHead[stackCntAndObjPtr++].count = 0;
-					insideArray++;
-					break;
-				}
-				case END_OF_ARRAY:
-				{
-					prevChildStack[stackHead[stackCntAndObjPtr - 1].location]->childrenCount = prevArrayElement[insideArray - 1].count;
-					stackCntAndObjPtr--;
-					insideArray--;
-					break;
-				}
-				}
-			}
+			break;
+		}
+		case START_OF_ARRAY | VALUE:
+		{
+			JSONObject* obj = AllocateEmptyJSONObject(scratch);
+
+			AppendToStack(stack, stackPointer, obj);
+
+			PushOnFrameStack(stack, stackPointer, obj, true, false, false);
+
+			break;
+		}
+		case END_OF_ARRAY:
+		{
+			PopFromFrameStack(stack, stackPointer);
+
+			PopConditionalKeyFromFrameStack(stack, stackPointer);
+
+			break;
 		}
 		}
+
 
 		traverse = traverse->next;
 	}
 
-	return prevChildStack[0];
+	return stack[0].head;
 }
 
 void JSONParseAddNewItem(JSONParseTraversalFSM* fsm, JSONToken* newItem, uint32_t type, uint32_t hash, JSONParseNumericType numeric)
@@ -527,6 +460,70 @@ void JSONParsePrintType(uint32_t type)
 	else if (type & BOOLEAN_FALSE)   printf("False\n");
 	else if (type & BOOLEAN_TRUE)    printf("True\n");
 	else if (type & NULL_TYPE)       printf("Null\n");
+}
+
+JSONObject* AllocateEmptyJSONObject(Allocator* scratch)
+{
+	JSONObject* ret = (JSONObject*)scratch->Allocate(sizeof(JSONObject), alignof(JSONObject));
+
+	*ret = {};
+
+	return ret;
+}
+
+void PushOnFrameStack(JSONFrame* stack, int& stackPtr, JSONObject* obj, bool isArray, bool isKey, bool isObject)
+{
+	stack[stackPtr].childCount = 0;
+	stack[stackPtr].head = obj;
+	stack[stackPtr].nextPtr = &obj->children;
+	stack[stackPtr].isArray = isArray;
+	stack[stackPtr].isKey = isKey;
+	stack[stackPtr].isObject = isObject;
+	stackPtr++;
+}
+
+void PopFromFrameStack(JSONFrame* stack, int& stackPtr)
+{
+	JSONObject* currObj = stack[stackPtr-1].head;
+	currObj->childrenCountJSONType = stack[stackPtr-1].childCount;
+	if (stack[stackPtr - 1].isObject)
+		JSON_OBJECT_IS_OBJECT(currObj->childrenCountJSONType);
+	else if (stack[stackPtr - 1].isArray)
+		JSON_OBJECT_IS_ARRAY(currObj->childrenCountJSONType);
+	stackPtr--;
+}
+
+void PopConditionalArrayFromFrameStack(JSONFrame* stack, int& stackPtr)
+{
+	if (stack[stackPtr - 1].isArray)
+	{
+		return;
+	}
+
+	PopFromFrameStack(stack, stackPtr);
+}
+
+void PopConditionalKeyFromFrameStack(JSONFrame* stack, int& stackPtr)
+{
+	if (!stack[stackPtr - 1].isKey)
+	{
+		return;
+	}
+
+	PopFromFrameStack(stack, stackPtr);
+}
+
+void AppendToStack(JSONFrame* stack, int stackPtr, JSONObject* obj)
+{
+	if (stackPtr <= 0)
+	{
+		return;
+	}
+
+	JSONFrame* curr = &stack[stackPtr-1];
+	*(curr->nextPtr) = obj;
+	curr->nextPtr = &obj->nextSibling;
+	curr->childCount++;
 }
 
 int FileCursorRead(FileCursor* cursor, uint32_t cursorReadSize, char* buffer)

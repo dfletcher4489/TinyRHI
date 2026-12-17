@@ -3,8 +3,11 @@
 #include "json/JSON.h"
 
 #include <array>
+#include <cmath>
 
 #include <ctype.h>
+#include <limits.h>
+#include <float.h>
 #include <stdio.h>
 
 #define GLB_MAGIC 1179937895 // "glTF"
@@ -18,6 +21,15 @@
 #define MAX_GLTF_BUFFER_VIEWS 16
 #define MAX_GLTF_BUFFERS 16
 #define MAX_GLTF_VERTEX_ATTRIBUTES 8
+
+#define GLTF_JSON_FLOAT_CHECK_LB 1.0e-9
+#define GLTF_JSON_FLOAT_CHECK_UB 1.0e9
+
+#define CHECK_GLTF_JSON_FLOAT(val) ((((val) >= 0.0) && ((val) <= GLTF_JSON_FLOAT_CHECK_LB)) || \
+									(((val) >= GLTF_JSON_FLOAT_CHECK_UB) && ((val) <= DBL_MAX)) || \
+									(((val) >= -GLTF_JSON_FLOAT_CHECK_LB) && ((val) <= 0.0)) || \
+									(((val) <= -GLTF_JSON_FLOAT_CHECK_UB) && ((val) >= DBL_MIN))) || \
+									std::isnan(val)	
 
 enum GLTFNodeType
 {
@@ -64,10 +76,7 @@ struct GLTFMesh
 	VertexUsage inputUsages[MAX_GLTF_VERTEX_ATTRIBUTES];
 	int accesors[MAX_GLTF_VERTEX_ATTRIBUTES];
 	int attributeCount; 
-	int indexType;
 	int indexAccesor;
-	uint32_t vertexCount;
-	uint32_t indexCount;
 };
 
 struct GLTFRoot
@@ -96,15 +105,15 @@ struct GLTFRoot
 static int LoadGLBData(FileCursor* cursor, GLTFRoot* root);
 static int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRoot* root, Allocator* scratch);
 
-static int ReadGLBParsedJSON(JSONToken* head, GLTFRoot* root);
+static int ReadGLBParsedJSON(JSONObject* head, GLTFRoot* root);
 
-static JSONToken* ReadDefaultScene(JSONToken* head, GLTFRoot* root);
-static JSONToken* ReadScenes(JSONToken* head, GLTFRoot* root);
-static JSONToken* ReadNodes(JSONToken* head, GLTFRoot* root);
-static JSONToken* ReadMeshes(JSONToken* head, GLTFRoot* root);
-static JSONToken* ReadAccessors(JSONToken* head, GLTFRoot* root);
-static JSONToken* ReadBufferViews(JSONToken* head, GLTFRoot* root);
-static JSONToken* ReadBuffers(JSONToken* head, GLTFRoot* root);
+static int ReadDefaultScene(JSONObject* head, GLTFRoot* root);
+static int ReadScenes(JSONObject* head, GLTFRoot* root);
+static int ReadNodes(JSONObject* head, GLTFRoot* root);
+static int ReadMeshes(JSONObject* head, GLTFRoot* root);
+static int ReadAccessors(JSONObject* head, GLTFRoot* root);
+static int ReadBufferViews(JSONObject* head, GLTFRoot* root);
+static int ReadBuffers(JSONObject* head, GLTFRoot* root);
 
 int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** modelData, int* meshCount)
 {
@@ -121,6 +130,8 @@ int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** m
 	OSFileHandle handle{};
 
 	JSONToken* head = nullptr;
+
+	JSONObject* objectHead = nullptr;
 
 	FileCursor cursor;
 
@@ -165,7 +176,12 @@ int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** m
 			
 			if (!returnCode)
 			{
-				returnCode = ReadGLBParsedJSON(head, &root);
+				objectHead = JSONFromTokenToObjects(head, scratchAllocator, &returnCode, 100);
+			}
+
+			if (!returnCode)
+			{
+				returnCode = ReadGLBParsedJSON(objectHead, &root);
 			}
 
 			break;
@@ -204,62 +220,55 @@ cleanup:
 	return returnCode;
 }
 
-int ReadGLBParsedJSON(JSONToken* head, GLTFRoot* root)
+int ReadGLBParsedJSON(JSONObject* head, GLTFRoot* root)
 {
-	JSONToken* curr = head;
+	JSONObject* curr = head->children;
 
 	int retCode = 0;
 
 	while (curr && !retCode)
 	{
-		if (curr->type & KEY)
+		switch (curr->hashCode)
 		{
-			switch (curr->hashCode)
-			{
-			case jsonhash("scene"):
-			{
-				curr = ReadDefaultScene(curr, root);
-				break;
-			}
-			case jsonhash("scenes"):
-			{
-				curr = ReadScenes(curr, root);
-				break;
-			}
-			case jsonhash("nodes"):
-			{
-				curr = ReadNodes(curr, root);
-				break;
-			}
-			case jsonhash("meshes"):
-			{
-				curr = ReadMeshes(curr, root);
-				break;
-			}
-			case jsonhash("accessors"):
-			{
-				curr = ReadAccessors(curr, root);
-				break;
-			}
-			case jsonhash("bufferViews"):
-			{
-				curr = ReadBufferViews(curr, root);
-				break;
-			}
-			case jsonhash("buffers"):
-			{
-				curr = ReadBuffers(curr, root);
-				break;
-			}
-			default:
-				curr = curr->next;
-				break;
-			}
-		}
-		else
+		case jsonhash("scene"):
 		{
-			curr = curr->next;
+			ReadDefaultScene(curr, root);
+			break;
 		}
+		case jsonhash("scenes"):
+		{
+			ReadScenes(curr, root);
+			break;
+		}
+		case jsonhash("nodes"):
+		{
+			ReadNodes(curr, root);
+			break;
+		}
+		case jsonhash("meshes"):
+		{
+			ReadMeshes(curr, root);
+			break;
+		}
+		case jsonhash("accessors"):
+		{
+			ReadAccessors(curr, root);
+			break;
+		}
+		case jsonhash("bufferViews"):
+		{
+			ReadBufferViews(curr, root);
+			break;
+		}
+		case jsonhash("buffers"):
+		{
+			ReadBuffers(curr, root);
+			break;
+		}
+		default:
+			break;
+		}
+		curr = curr->nextSibling;
 	}
 
 	return retCode;
@@ -303,8 +312,6 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRoot* root, Alloca
 		meshAttributeCount = mesh->attributeCount;
 
 		std::array<int, POSSIZE> positionalOffsets{};
-
-		
 
 		uint32_t vertexSize = 0;
 
@@ -471,610 +478,560 @@ int LoadGLBData(FileCursor* cursor, GLTFRoot* root)
 	return 0;
 }
 
-JSONToken* ReadDefaultScene(JSONToken* head, GLTFRoot* root)
+int ReadDefaultScene(JSONObject* head, GLTFRoot* root)
 {
-	if (head->next)
-	{
-		head = head->next;
-		if (head->type & INTEGER_TYPE)
-		{
-			root->defaultScene = head->numericType.i;
+	int childCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
 
-			return head->next;
-		}
+	if (childCount)
+	{
+		head = head->children;
+
+		root->defaultScene = head->numericType.i;
+
+		return 0;
 	}
 
-	return nullptr;
+	return -1;
 }
 
-JSONToken* ReadScenes(JSONToken* head, GLTFRoot* root)
+int ReadScenes(JSONObject* head, GLTFRoot* root)
 {
-	if (head->next)
-	{
-		head = head->next;
-		if (head->type & START_OF_ARRAY)
-		{
-			head = head->next;
-			while (head && !(head->type & END_OF_ARRAY))
-			{
-				if (head && (head->type & START_OBJECT))
-				{
-					head = head->next;
+	int childCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
 
-					while (head && !(head->type & END_OBJECT))
+	if (childCount)
+	{
+		head = head->children;
+
+		if (GET_JSON_OBJECT_IS_ARRAY(head->childrenCountJSONType))
+		{
+			int sceneCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
+
+			root->sceneCount = sceneCount;
+
+			JSONObject* sceneNodes = head->children;
+
+			for (int scene = 0; scene < sceneCount; scene++)
+			{
+				if (GET_JSON_OBJECT_IS_OBJECT(sceneNodes->childrenCountJSONType))
+				{
+					JSONObject* objIter = sceneNodes->children;
+
+					for (int ele = 0; ele < GET_JSON_OBJECT_CHILD_COUNT(sceneNodes->childrenCountJSONType); ele++)
 					{
-						if (head->type & KEY)
+						switch (objIter->hashCode)
 						{
-							if (head->next)
+							case jsonhash("name"):
+								root->sceneNames[scene] = &objIter->children->view;
+								break;
+							case jsonhash("nodes"):
 							{
-								if (head->hashCode == jsonhash("name"))
+								JSONObject* nodeStart = objIter->children;
+
+								if (GET_JSON_OBJECT_IS_ARRAY(nodeStart->childrenCountJSONType))
 								{
-									root->sceneNames[root->sceneCount] = &head->next->view;
-									head = head->next;
-								}
-								else if (head->hashCode == jsonhash("nodes"))
-								{
-									head = head->next;
-									if (head->type & START_OF_ARRAY)
+									JSONObject* currNode = nodeStart->children;
+
+									for (int node = 0; node < GET_JSON_OBJECT_CHILD_COUNT(nodeStart->childrenCountJSONType); node++)
 									{
-										head = head->next;
-										while (head && !(head->type & END_OF_ARRAY) && (head->type & INTEGER_TYPE))
-										{
-											root->sceneNodes[root->sceneCount][root->sceneNodeCounts[root->sceneCount]++] = head->numericType.i;
-											head = head->next;
-										}
+										root->sceneNodes[scene][node] = currNode->numericType.i;
+
+										currNode = currNode->nextSibling;
 									}
 								}
+
+								break;
 							}
-
-							head = head->next;
 						}
-					}
 
-					if (head)
-					{
-						head = head->next;
+						objIter = objIter->nextSibling;
 					}
-
-					root->sceneCount++;
 				}
-			}
 
-			if (head)
-			{
-				return head->next;
+				sceneNodes = sceneNodes->nextSibling;
 			}
 		}
+
+		return 0;
 	}
 
-	return nullptr;
+	return -1;
 }
 
-JSONToken* ReadNodes(JSONToken* head, GLTFRoot* root)
+int ReadNodes(JSONObject* head, GLTFRoot* root)
 {
-	if (head->next)
+	int childCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
+
+	if (childCount)
 	{
-		head = head->next;
-		if (head->type & START_OF_ARRAY)
+		head = head->children;
+
+		if (GET_JSON_OBJECT_IS_ARRAY(head->childrenCountJSONType))
 		{
-			head = head->next;
-			while (head && !(head->type & END_OF_ARRAY))
+			int nodesCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
+
+			root->nodesCount = nodesCount;
+
+			JSONObject* nodes = head->children;
+
+			for (int node = 0; node < nodesCount; node++)
 			{
-				if (head && (head->type & START_OBJECT))
+				if (GET_JSON_OBJECT_IS_OBJECT(nodes->childrenCountJSONType))
 				{
-					head = head->next;
+					JSONObject* objIter = nodes->children;
 
-					while (head && !(head->type & END_OBJECT))
+					for (int ele = 0; ele < GET_JSON_OBJECT_CHILD_COUNT(nodes->childrenCountJSONType); ele++)
 					{
-						if (head->type & KEY)
+						switch (objIter->hashCode)
 						{
-							if (head->next)
-							{
-								if (head->hashCode == jsonhash("name"))
-								{
-									root->nodeNames[root->nodesCount] = &head->next->view;
-									head = head->next;
-								}
-								else if (head->hashCode == jsonhash("mesh"))
-								{
-									root->nodeType[root->nodesCount] = MESH;
-									root->nodeAccessorIndex[root->nodesCount] = head->next->numericType.i;
-									head = head->next;
-								}
-							}
-
-							head = head->next;
+						case jsonhash("mesh"):
+							root->nodeType[objIter->children->numericType.i] = MESH;
+							root->nodeAccessorIndex[node] = objIter->children->numericType.i;
+							break;
+						case jsonhash("name"):
+							root->nodeNames[node] = &objIter->children->view;
+							break;
 						}
-					}
 
-					if (head)
-					{
-						head = head->next;
+						objIter = objIter->nextSibling;
 					}
-
-					root->nodesCount++;
 				}
-			}
 
-			if (head)
-			{
-				return head->next;
+				nodes = nodes->nextSibling;
 			}
 		}
+		return 0;
 	}
 
-	return nullptr;
+	return -1;
 }
 
-JSONToken* ReadMeshes(JSONToken* head, GLTFRoot* root)
+int ReadMeshes(JSONObject* head, GLTFRoot* root)
 {
-	if (head->next)
+	int childCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
+
+	if (childCount)
 	{
-		head = head->next;
-		if (head->type & START_OF_ARRAY)
+		head = head->children;
+
+		if (GET_JSON_OBJECT_IS_ARRAY(head->childrenCountJSONType))
 		{
-			head = head->next;
-			while (head && !(head->type & END_OF_ARRAY))
+			int meshCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
+
+			JSONObject* meshes = head->children;
+
+			root->meshCount = meshCount;
+
+			for (int mesh = 0; mesh < meshCount; mesh++)
 			{
-				if (head && (head->type & START_OBJECT))
+				if (GET_JSON_OBJECT_IS_OBJECT(meshes->childrenCountJSONType))
 				{
-					head = head->next;
+					JSONObject* objIter = meshes->children;
 
-					GLTFMesh* currMesh = &root->meshes[root->meshCount];
-
-					while (head && !(head->type & END_OBJECT))
+					for (int ele = 0; ele < GET_JSON_OBJECT_CHILD_COUNT(meshes->childrenCountJSONType); ele++)
 					{
-						if (head->type & KEY)
+						switch (objIter->hashCode)
 						{
-							if (head->next)
-							{
-								if (head->hashCode == jsonhash("primitives"))
-								{
-									head = head->next;
+						case jsonhash("name"):
+							break;
+						case jsonhash("primitives"):
+						{
+							JSONObject* primIter = objIter->children;
 
-									if (head->type & START_OF_ARRAY)
+							if (GET_JSON_OBJECT_IS_ARRAY(primIter->childrenCountJSONType))
+							{
+								int primCount = GET_JSON_OBJECT_CHILD_COUNT(primIter->childrenCountJSONType);
+
+								JSONObject* objPrimIter = primIter->children;
+
+								for (int prim = 0; prim < primCount; prim++)
+								{
+									if (GET_JSON_OBJECT_IS_OBJECT(objPrimIter->childrenCountJSONType))
 									{
-										head = head->next;
+										JSONObject* objPrimComps = objPrimIter->children;
 
-										while (head && !(head->type & END_OF_ARRAY))
+										for (int comp = 0; comp < GET_JSON_OBJECT_CHILD_COUNT(objPrimIter->childrenCountJSONType); comp++)
 										{
-											if (head && (head->type & START_OBJECT))
+											switch (objPrimComps->hashCode)
 											{
-												head = head->next;
-
-												while (head && !(head->type & END_OBJECT))
+											case jsonhash("attributes"):
+											{
+												JSONObject* attributeIter = objPrimComps->children;
+												if (GET_JSON_OBJECT_IS_OBJECT(attributeIter->childrenCountJSONType))
 												{
-													if (head->type & KEY)
+													int attributeCount = GET_JSON_OBJECT_CHILD_COUNT(attributeIter->childrenCountJSONType);
+
+													JSONObject* specAttrIter = attributeIter->children;
+
+													root->meshes[mesh].attributeCount = attributeCount;
+
+													for (int attr = 0; attr < attributeCount; attr++)
 													{
-														if (head->next)
+														int attrIndex = specAttrIter->children->numericType.i;
+
+														switch (specAttrIter->hashCode)
 														{
-															if (head->hashCode == jsonhash("attributes"))
-															{
-																head = head->next;
-
-																if (head && (head->type & START_OBJECT))
-																{
-																	head = head->next;
-
-																	while (head && !(head->type & END_OBJECT))
-																	{
-																		if (head->type & KEY)
-																		{
-																			if (head->hashCode == jsonhash("POSITION"))
-																			{
-																				currMesh->inputUsages[currMesh->attributeCount] = VertexUsage::POSITION;
-																			}
-																			else if (head->hashCode == jsonhash("NORMAL"))
-																			{
-																				currMesh->inputUsages[currMesh->attributeCount] = VertexUsage::NORMAL;
-																			}
-																			else if (head->hashCode == jsonhash("TEXCOORD_0"))
-																			{
-																				currMesh->inputUsages[currMesh->attributeCount] = VertexUsage::TEX0;
-																			}
-
-																			if (head->next)
-																			{
-																				currMesh->accesors[currMesh->attributeCount] = head->next->numericType.i;
-
-																				head = head->next;
-																			}
-
-																			currMesh->attributeCount++;
-																		}
-
-																		head = head->next;
-																	}
-																}
-															}
-															else if (head->hashCode == jsonhash("indices"))
-															{
-																currMesh->indexAccesor = head->next->numericType.i;
-																head = head->next;
-															}
+														case jsonhash("POSITION"):
+															root->meshes[mesh].inputUsages[attrIndex] = VertexUsage::POSITION;
+															break;
+														case jsonhash("NORMAL"):
+															root->meshes[mesh].inputUsages[attrIndex] = VertexUsage::NORMAL;
+															break;
+														case jsonhash("TEXCOORD_0"):
+															root->meshes[mesh].inputUsages[attrIndex] = VertexUsage::TEX0;
+															break;
 														}
-													}
 
-													if (head)
-													{
-														head = head->next;
+														specAttrIter = specAttrIter->nextSibling;
 													}
 												}
-
-												head = head->next;
+												break;
 											}
-										}
+											case jsonhash("indices"):
+											{
+												root->meshes[mesh].indexAccesor = objPrimComps->children->numericType.i;
+												break;
+											}
+											}
 
-										head = head->next;
+											objPrimComps = objPrimComps->nextSibling;
+										}
 									}
-								}
-								else
-								{
-									head = head->next;
+
+									objPrimIter = objPrimIter->nextSibling;
 								}
 							}
-						}
-						else
-						{
-							head = head->next;
-						}
-					}
 
-					if (head)
-					{
-						head = head->next;
-					}
+							break;
+						}
+						}
 
-					root->meshCount++;
+						objIter = objIter->nextSibling;
+					}
 				}
-			}
 
-			if (head)
-			{
-				return head->next;
+				meshes = meshes->nextSibling;
 			}
 		}
+		return 0;
 	}
 
-	return nullptr;
+	return -1;
 }
 
-JSONToken* ReadAccessors(JSONToken* head, GLTFRoot* root)
+int ReadAccessors(JSONObject* head, GLTFRoot* root)
 {
-	if (head->next)
+	int childCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
+
+	if (childCount)
 	{
-		head = head->next;
-		if (head->type & START_OF_ARRAY)
+		head = head->children;
+
+		if (GET_JSON_OBJECT_IS_ARRAY(head->childrenCountJSONType))
 		{
-			head = head->next;
-			uint32_t currAccessor = 0;
-			while (head && !(head->type & END_OF_ARRAY))
+			int accessorCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
+
+			JSONObject* accessorIter = head->children;
+
+			for (int accessor = 0; accessor < accessorCount; accessor++)
 			{
-				if (head && (head->type & START_OBJECT))
+				if (GET_JSON_OBJECT_IS_OBJECT(accessorIter->childrenCountJSONType))
 				{
-					head = head->next;
-					while (head && !(head->type & END_OBJECT))
+					JSONObject* objIter = accessorIter->children;
+
+					for (int objIndex = 0; objIndex < GET_JSON_OBJECT_CHILD_COUNT(accessorIter->childrenCountJSONType); objIndex++)
 					{
-						if (head->type & KEY)
+						switch (objIter->hashCode)
 						{
-							switch (head->hashCode)
-							{
-							case jsonhash("bufferView"):
-							{
-								root->accessors[currAccessor].bufferView = head->next->numericType.i;
-								head = head->next;
-								break;
-							}
-							case jsonhash("componentType"):
-							{
-								root->accessors[currAccessor].componentFormatStride = head->next->numericType.i;
-								head = head->next;
-								break;
-							}
-							case jsonhash("count"):
-							{
-								root->accessors[currAccessor].count = head->next->numericType.i;
-								head = head->next;
-								break;
-							}
-							case jsonhash("type"):
-							{
-								head = head->next;
-								switch (head->hashCode)
-								{
-								case jsonhash("VEC3"):
-								{
-									root->accessors[currAccessor].format = ComponentFormatType::R32G32B32_SFLOAT;
-									break;
-								}
-								case jsonhash("VEC2"):
-								{
-									root->accessors[currAccessor].format = ComponentFormatType::R32G32_SFLOAT;
-									break;
-								}
-								case jsonhash("SCALAR"):
-								{
-									if (root->accessors[currAccessor].componentFormatStride == 5126)
-									{
-										root->accessors[currAccessor].format = ComponentFormatType::R32_SFLOAT;
-									}
-									else if (root->accessors[currAccessor].componentFormatStride == 5123)
-									{
-										root->accessors[currAccessor].format = ComponentFormatType::R16_UINT;
-									}
-									else if (root->accessors[currAccessor].componentFormatStride == 5125)
-									{
-										root->accessors[currAccessor].format = ComponentFormatType::R32_UINT;
-									}
-									break;
-								}
-								}
-								break;
-							}
-							case jsonhash("max"):
-							{
-								head = head->next;
-								if (head && (head->type & START_OF_ARRAY))
-								{
-									head = head->next;
-									int i = 0;
-									while (head && !(head->type & END_OF_ARRAY))
-									{
-										if (i == 0)
-										{
-											if (head->type & FLOAT_TYPE)
-											{
-												root->accessors[currAccessor].max.x = head->numericType.f;
-											}
-											else if (head->type & INTEGER_TYPE)
-											{
-												root->accessors[currAccessor].max.x = (float)head->numericType.i;
-											}
-										}
-										else if (i == 1)
-										{
-											if (head->type & FLOAT_TYPE)
-											{
-												root->accessors[currAccessor].max.y = head->numericType.f;
-											}
-											else if (head->type & INTEGER_TYPE)
-											{
-												root->accessors[currAccessor].max.y = (float)head->numericType.i;
-											}
-										}
-										else if (i == 2)
-										{
-											if (head->type & FLOAT_TYPE)
-											{
-												root->accessors[currAccessor].max.z = head->numericType.f;
-											}
-											else if (head->type & INTEGER_TYPE)
-											{
-												root->accessors[currAccessor].max.z = (float)head->numericType.i;
-											}
-										}
-										else if (i == 3)
-										{
-											if (head->type & FLOAT_TYPE)
-											{
-												root->accessors[currAccessor].max.w = head->numericType.f;
-											}
-											else if (head->type & INTEGER_TYPE)
-											{
-												root->accessors[currAccessor].max.w = (float)head->numericType.i;
-											}
-										}
-
-										i++;
-
-										head = head->next;
-									}
-								}
-								break;
-							}
-							case jsonhash("min"):
-							{
-								head = head->next;
-								if (head && (head->type & START_OF_ARRAY))
-								{
-									head = head->next;
-									int i = 0;
-									while (head && !(head->type & END_OF_ARRAY))
-									{
-										if (i == 0)
-										{
-											if (head->type & FLOAT_TYPE)
-											{
-												root->accessors[currAccessor].min.x = head->numericType.f;
-											}
-											else if (head->type & INTEGER_TYPE)
-											{
-												root->accessors[currAccessor].min.x = (float)head->numericType.i;
-											}
-										}
-										else if (i == 1)
-										{
-											if (head->type & FLOAT_TYPE)
-											{
-												root->accessors[currAccessor].min.y = head->numericType.f;
-											}
-											else if (head->type & INTEGER_TYPE)
-											{
-												root->accessors[currAccessor].min.y = (float)head->numericType.i;
-											}
-										}
-										else if (i == 2)
-										{
-											if (head->type & FLOAT_TYPE)
-											{
-												root->accessors[currAccessor].min.z = head->numericType.f;
-											}
-											else if (head->type & INTEGER_TYPE)
-											{
-												root->accessors[currAccessor].min.z = (float)head->numericType.i;
-											}
-										}
-										else if (i == 3)
-										{
-											if (head->type & FLOAT_TYPE)
-											{
-												root->accessors[currAccessor].min.w = head->numericType.f;
-											}
-											else if (head->type & INTEGER_TYPE)
-											{
-												root->accessors[currAccessor].min.w = (float)head->numericType.i;
-											}
-										}
-
-										i++;
-
-										head = head->next;
-									}
-								}
-								break;
-							}
-							}
-
-							head = head->next;
+						case jsonhash("bufferView"):
+						{
+							root->accessors[accessor].bufferView = objIter->children->numericType.i;
+							break;
 						}
-					}
+						case jsonhash("componentType"):
+						{
+							root->accessors[accessor].componentFormatStride = objIter->children->numericType.i;
+							break;
+						}
+						case jsonhash("count"):
+						{
+							root->accessors[accessor].count = objIter->children->numericType.i;
+							break;
+						}
+						case jsonhash("type"):
+						{
+							switch (objIter->children->hashCode)
+							{
+							case jsonhash("VEC3"):
+							{
+								root->accessors[accessor].format = ComponentFormatType::R32G32B32_SFLOAT;
+								break;
+							}
+							case jsonhash("VEC2"):
+							{
+								root->accessors[accessor].format = ComponentFormatType::R32G32_SFLOAT;
+								break;
+							}
+							case jsonhash("SCALAR"):
+							{
+								if (root->accessors[accessor].componentFormatStride == 5126)
+								{
+									root->accessors[accessor].format = ComponentFormatType::R32_SFLOAT;
+								}
+								else if (root->accessors[accessor].componentFormatStride == 5123)
+								{
+									root->accessors[accessor].format = ComponentFormatType::R16_UINT;
+								}
+								else if (root->accessors[accessor].componentFormatStride == 5125)
+								{
+									root->accessors[accessor].format = ComponentFormatType::R32_UINT;
+								}
+								break;
+							}
+							}
+							break;
+						}
+						case jsonhash("max"):
+						{
+							JSONObject* maxIter = objIter->children;
 
-					if (head)
-					{
-						currAccessor++;
-						head = head->next;
+							if (GET_JSON_OBJECT_IS_ARRAY(maxIter->childrenCountJSONType))
+							{
+								int compCount = GET_JSON_OBJECT_CHILD_COUNT(maxIter->childrenCountJSONType);
+
+								maxIter = maxIter->children;
+
+								for (int compIter = 0; compIter < compCount; compIter++)
+								{
+									if (compIter == 0)
+									{
+										double elem = maxIter->numericType.f;
+
+										if (CHECK_GLTF_JSON_FLOAT(elem))
+										{
+											elem = (double)maxIter->numericType.i;
+										}
+
+										root->accessors[accessor].max.x = elem;
+									}
+									else if (compIter == 1)
+									{
+										double elem = maxIter->numericType.f;
+
+										if (CHECK_GLTF_JSON_FLOAT(elem))
+										{
+											elem = (double)maxIter->numericType.i;
+										}
+
+										root->accessors[accessor].max.y = elem;
+									}
+									else if (compIter == 2)
+									{
+										double elem = maxIter->numericType.f;
+
+										if (CHECK_GLTF_JSON_FLOAT(elem))
+										{
+											elem = (double)maxIter->numericType.i;
+										}
+
+										root->accessors[accessor].max.z = elem;
+									}
+									else if (compIter == 3)
+									{
+										double elem = maxIter->numericType.f;
+
+										if (CHECK_GLTF_JSON_FLOAT(elem))
+										{
+											elem = (double)maxIter->numericType.i;
+										}
+
+										root->accessors[accessor].max.w = elem;
+									}
+
+									maxIter = maxIter->nextSibling;
+								}
+							}
+
+							break;
+						}
+						case jsonhash("min"):
+						{
+							JSONObject* minIter = objIter->children;
+
+							if (GET_JSON_OBJECT_IS_ARRAY(minIter->childrenCountJSONType))
+							{
+								int compCount = GET_JSON_OBJECT_CHILD_COUNT(minIter->childrenCountJSONType);
+
+								minIter = minIter->children;
+
+								for (int compIter = 0; compIter<compCount; compIter++)
+								{
+									if (compIter == 0)
+									{
+										double elem = minIter->numericType.f;
+
+										if (CHECK_GLTF_JSON_FLOAT(elem))
+										{
+											elem = (double)minIter->numericType.i;
+										}
+
+										root->accessors[accessor].min.x = elem;
+									}
+									else if (compIter == 1)
+									{
+										double elem = minIter->numericType.f;
+
+										if (CHECK_GLTF_JSON_FLOAT(elem))
+										{
+											elem = (double)minIter->numericType.i;
+										}
+
+										root->accessors[accessor].min.y = elem;
+									}
+									else if (compIter == 2)
+									{
+										double elem = minIter->numericType.f;
+
+										if (CHECK_GLTF_JSON_FLOAT(elem))
+										{
+											elem = (double)minIter->numericType.i;
+										}
+
+										root->accessors[accessor].min.z = elem;
+									}
+									else if (compIter == 3)
+									{
+										double elem = minIter->numericType.f;
+
+										if (CHECK_GLTF_JSON_FLOAT(elem))
+										{
+											elem = (double)minIter->numericType.i;
+										}
+
+										root->accessors[accessor].min.w = elem;
+									}
+
+									minIter = minIter->nextSibling;
+								}
+							}
+							break;
+						}
+						}
+
+						objIter = objIter->nextSibling;
 					}
 				}
+				accessorIter = accessorIter->nextSibling;
 			}
 		}
-
-		if (head)
-		{
-			return head->next;
-		}
+		return 0;
 	}
 
-	return nullptr;
+	return -1;
 }
 
-JSONToken* ReadBufferViews(JSONToken* head, GLTFRoot* root)
-{
-	if (head->next)
+int ReadBufferViews(JSONObject* head, GLTFRoot* root)
+{ 
+	int childCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
+
+	if (childCount)
 	{
-		head = head->next;
-		if (head && (head->type & START_OF_ARRAY))
+		head = head->children;
+
+		if (GET_JSON_OBJECT_IS_ARRAY(head->childrenCountJSONType))
 		{
-			head = head->next;
-			uint32_t currBufferView = 0;
-			while (head && !(head->type & END_OF_ARRAY))
+			int bufferViewsCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
+
+			JSONObject* viewIter = head->children;
+
+			for (int view = 0; view < bufferViewsCount; view++)
 			{
-				if (head && head->type & START_OBJECT)
+				if (GET_JSON_OBJECT_IS_OBJECT(viewIter->childrenCountJSONType))
 				{
-					head = head->next;
-					while (head && !(head->type & END_OBJECT))
+					JSONObject* objIter = viewIter->children;
+
+					for (int objIndex = 0; objIndex < GET_JSON_OBJECT_CHILD_COUNT(viewIter->childrenCountJSONType); objIndex++)
 					{
-						if (head->type & KEY)
+						switch (objIter->hashCode)
 						{
-							switch (head->hashCode)
-							{
-							case jsonhash("buffer"):
-							{
-								root->binaryBufferLocationsPerView[currBufferView] = head->next->numericType.i;
-								head = head->next;
-								break;
-							}
-							case jsonhash("byteLength"):
-							{
-								root->byteLength[currBufferView] = head->next->numericType.i;
-								head = head->next;
-								break;
-							}
-							case jsonhash("byteOffset"):
-							{
-								root->byteOffset[currBufferView] = head->next->numericType.i;
-								head = head->next;
-								break;
-							}
-							case jsonhash("target"):
-							{
-								if (head->next->numericType.i == 34962)
-								{
-									root->bufferViewTargets[currBufferView] = ARRAY_BUFFER;
-								}
-								else if (head->next->numericType.i == 34963)
-								{
-									root->bufferViewTargets[currBufferView] = ELEMENT_ARRAY_BUFFER;
-								}
-								head = head->next;
-								break;
-							}
-							}
-
-							head = head->next;
+						case jsonhash("buffer"):
+						{
+							root->binaryBufferLocationsPerView[view] = objIter->children->numericType.i;
+							break;
 						}
-					}
+						case jsonhash("byteLength"):
+						{
+							root->byteLength[view] = objIter->children->numericType.i;
+							break;
+						}
+						case jsonhash("byteOffset"):
+						{
+							root->byteOffset[view] = objIter->children->numericType.i;
+							break;
+						}
+						case jsonhash("target"):
+						{
+							if (objIter->children->numericType.i == 34962)
+							{
+								root->bufferViewTargets[view] = ARRAY_BUFFER;
+							}
+							else if (objIter->children->numericType.i == 34963)
+							{
+								root->bufferViewTargets[view] = ELEMENT_ARRAY_BUFFER;
+							}
+							break;
+						}
+						}
 
-					if (head)
-					{
-						currBufferView++;
-						head = head->next;
+						objIter = objIter->nextSibling;
 					}
 				}
+
+				viewIter = viewIter->nextSibling;
 			}
 		}
-
-		if (head)
-		{
-			return head->next;
-		}
+		return 0;
 	}
-
-	return nullptr;
+	return -1;
 }
 
-JSONToken* ReadBuffers(JSONToken* head, GLTFRoot* root)
+int ReadBuffers(JSONObject* head, GLTFRoot* root)
 {
-	if (head->next)
-	{
-		head = head->next;
+	int childCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
 
-		if (head && (head->type & START_OF_ARRAY))
+	if (childCount)
+	{
+		head = head->children;
+
+		if (GET_JSON_OBJECT_IS_ARRAY(head->childrenCountJSONType))
 		{
-			head = head->next;
-			uint32_t currentBuffer = 0;
-			while (head && !(head->type & END_OF_ARRAY))
+			int bufferCount = GET_JSON_OBJECT_CHILD_COUNT(head->childrenCountJSONType);
+
+			JSONObject* bufferIter = head->children;
+
+			for (int buffer = 0; buffer < bufferCount; buffer++)
 			{
-				if (head && (head->type & START_OBJECT))
+				if (GET_JSON_OBJECT_IS_OBJECT(bufferIter->childrenCountJSONType))
 				{
-					head = head->next;
-					while (head && !(head->type & END_OBJECT))
+					JSONObject* objIter = bufferIter->children;
+
+					for (int objIndex = 0; objIndex < GET_JSON_OBJECT_CHILD_COUNT(bufferIter->childrenCountJSONType); objIndex++)
 					{
-						if (head->type & KEY)
+						switch (objIter->hashCode)
 						{
-							if (head->hashCode == jsonhash("byteLength"))
-							{
-								root->bufferSizes[currentBuffer] = head->next->numericType.i;
-								head = head->next;
-							}
+						case jsonhash("byteLength"):
+							root->bufferSizes[buffer] = objIter->children->numericType.i;
+							break;
 						}
 
-						head = head->next;
+						objIter = objIter->nextSibling;
 					}
 				}
 
-				if (head)
-				{
-					head = head->next;
-					currentBuffer++;
-				}
+				bufferIter = bufferIter->nextSibling;
 			}
 		}
-
-		if (head)
-		{
-			return head->next;
-		}
+		return 0;
 	}
 
-	return nullptr;
+	return -1;
 }

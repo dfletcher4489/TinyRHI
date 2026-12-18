@@ -92,6 +92,7 @@ struct GLTFRoot
 	StringView* nodeNames[MAX_GLTF_SCENE_NODES];
 	GLTFNodeType nodeType[MAX_GLTF_SCENE_NODES];
 	int nodeAccessorIndex[MAX_GLTF_SCENE_NODES];
+	Vector3f nodeTranslations[MAX_GLTF_SCENE_NODES];
 	GLTFMesh meshes[MAX_GLTF_MESHES];
 	uint32_t binaryBufferLocationsPerView[MAX_GLTF_BUFFER_VIEWS];
 	uint32_t byteLength[MAX_GLTF_BUFFER_VIEWS];
@@ -299,6 +300,8 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRoot* root, Alloca
 
 		ModelData* currOut = &outData[i];
 
+		currOut->translation = root->nodeTranslations[i];
+
 		currOut->vertexCount = 0;
 
 		currOut->modelComponentFlags = 0;
@@ -453,7 +456,7 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRoot* root, Alloca
 		viewBufferOffset = root->byteOffset[accessor->bufferView];
 		bufferViewTarget = root->bufferViewTargets[accessor->bufferView];
 
-		byteAddressBuffer = (char*)outData->indices;
+		byteAddressBuffer = (char*)currOut->indices;
 
 		needSeek = FileCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
 
@@ -484,9 +487,7 @@ int ReadDefaultScene(JSONObject* head, GLTFRoot* root)
 
 	if (childCount)
 	{
-		head = head->children;
-
-		root->defaultScene = head->numericType.i;
+		root->defaultScene = head->children->numericType.i;
 
 		return 0;
 	}
@@ -590,6 +591,44 @@ int ReadNodes(JSONObject* head, GLTFRoot* root)
 						case jsonhash("name"):
 							root->nodeNames[node] = &objIter->children->view;
 							break;
+						case jsonhash("translation"):
+						{
+							JSONObject* transIter = objIter->children;
+
+							Vector3f* translate = &root->nodeTranslations[node];
+
+							if (GET_JSON_OBJECT_IS_ARRAY(transIter->childrenCountJSONType))
+							{
+								int compCount = GET_JSON_OBJECT_CHILD_COUNT(transIter->childrenCountJSONType);
+
+								transIter = transIter->children;
+
+								for (int compIter = 0; compIter < compCount; compIter++)
+								{
+									double elem = transIter->numericType.f;
+
+									if (CHECK_GLTF_JSON_FLOAT(elem))
+									{
+										elem = (double)transIter->numericType.i;
+									}
+
+									if (compIter == 0)
+									{
+										translate->x = elem;
+									}
+									else if (compIter == 1)
+									{
+										translate->y = elem;
+									}
+									else if (compIter == 2)
+									{
+										translate->z = elem;
+									}
+
+									transIter = transIter->nextSibling;
+								}
+							}
+						}
 						}
 
 						objIter = objIter->nextSibling;
@@ -671,15 +710,17 @@ int ReadMeshes(JSONObject* head, GLTFRoot* root)
 														switch (specAttrIter->hashCode)
 														{
 														case jsonhash("POSITION"):
-															root->meshes[mesh].inputUsages[attrIndex] = VertexUsage::POSITION;
+															root->meshes[mesh].inputUsages[attr] = VertexUsage::POSITION;
 															break;
 														case jsonhash("NORMAL"):
-															root->meshes[mesh].inputUsages[attrIndex] = VertexUsage::NORMAL;
+															root->meshes[mesh].inputUsages[attr] = VertexUsage::NORMAL;
 															break;
 														case jsonhash("TEXCOORD_0"):
-															root->meshes[mesh].inputUsages[attrIndex] = VertexUsage::TEX0;
+															root->meshes[mesh].inputUsages[attr] = VertexUsage::TEX0;
 															break;
 														}
+
+														root->meshes[mesh].accesors[attr] = attrIndex;
 
 														specAttrIter = specAttrIter->nextSibling;
 													}
@@ -802,48 +843,27 @@ int ReadAccessors(JSONObject* head, GLTFRoot* root)
 
 								for (int compIter = 0; compIter < compCount; compIter++)
 								{
+									double elem = maxIter->numericType.f;
+
+									if (CHECK_GLTF_JSON_FLOAT(elem))
+									{
+										elem = (double)maxIter->numericType.i;
+									}
+
 									if (compIter == 0)
 									{
-										double elem = maxIter->numericType.f;
-
-										if (CHECK_GLTF_JSON_FLOAT(elem))
-										{
-											elem = (double)maxIter->numericType.i;
-										}
-
 										root->accessors[accessor].max.x = elem;
 									}
 									else if (compIter == 1)
 									{
-										double elem = maxIter->numericType.f;
-
-										if (CHECK_GLTF_JSON_FLOAT(elem))
-										{
-											elem = (double)maxIter->numericType.i;
-										}
-
 										root->accessors[accessor].max.y = elem;
 									}
 									else if (compIter == 2)
 									{
-										double elem = maxIter->numericType.f;
-
-										if (CHECK_GLTF_JSON_FLOAT(elem))
-										{
-											elem = (double)maxIter->numericType.i;
-										}
-
 										root->accessors[accessor].max.z = elem;
 									}
 									else if (compIter == 3)
 									{
-										double elem = maxIter->numericType.f;
-
-										if (CHECK_GLTF_JSON_FLOAT(elem))
-										{
-											elem = (double)maxIter->numericType.i;
-										}
-
 										root->accessors[accessor].max.w = elem;
 									}
 
@@ -865,48 +885,27 @@ int ReadAccessors(JSONObject* head, GLTFRoot* root)
 
 								for (int compIter = 0; compIter<compCount; compIter++)
 								{
+									double elem = minIter->numericType.f;
+
+									if (CHECK_GLTF_JSON_FLOAT(elem))
+									{
+										elem = (double)minIter->numericType.i;
+									}
+
 									if (compIter == 0)
 									{
-										double elem = minIter->numericType.f;
-
-										if (CHECK_GLTF_JSON_FLOAT(elem))
-										{
-											elem = (double)minIter->numericType.i;
-										}
-
 										root->accessors[accessor].min.x = elem;
 									}
 									else if (compIter == 1)
 									{
-										double elem = minIter->numericType.f;
-
-										if (CHECK_GLTF_JSON_FLOAT(elem))
-										{
-											elem = (double)minIter->numericType.i;
-										}
-
 										root->accessors[accessor].min.y = elem;
 									}
 									else if (compIter == 2)
 									{
-										double elem = minIter->numericType.f;
-
-										if (CHECK_GLTF_JSON_FLOAT(elem))
-										{
-											elem = (double)minIter->numericType.i;
-										}
-
 										root->accessors[accessor].min.z = elem;
 									}
 									else if (compIter == 3)
 									{
-										double elem = minIter->numericType.f;
-
-										if (CHECK_GLTF_JSON_FLOAT(elem))
-										{
-											elem = (double)minIter->numericType.i;
-										}
-
 										root->accessors[accessor].min.w = elem;
 									}
 

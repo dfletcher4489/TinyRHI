@@ -22,6 +22,7 @@ struct ModelData
 	uint32_t vertexSize;
 	int modelComponentFlags;
 	AxisBox aabb;
+	Vector3f translation;
 };
 
 int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** modelData, int* meshCount);

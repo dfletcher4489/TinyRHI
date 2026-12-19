@@ -5,6 +5,10 @@
 
 #include "OSFile.h"
 
+#include <cmath>
+
+#include <limits.h>
+#include <float.h>
 #include <stdint.h>
 
 #define JSON_MAX_STRING_INPUT 260
@@ -42,6 +46,7 @@ union JSONParseNumericType
 {
 	double f;
 	int64_t i;
+	bool boolean;
 };
 
 struct JSONToken
@@ -70,6 +75,52 @@ struct JSONObject
 	JSONObject* nextSibling;
 };
 
+enum IteratorType
+{
+	IS_OBJECT = 1,
+	IS_ARRAY = 2,
+	IS_KEY = 3,
+	IS_NULL = 4
+};
+
+#define CHECK_JSON_FLOAT(val) ((((val) >= 0.0) && ((val) <= minAbsRange)) || \
+									(((val) >= maxAbsRange) && ((val) <= DBL_MAX)) || \
+									(((val) >= -minAbsRange) && ((val) <= 0.0)) || \
+									(((val) <= -maxAbsRange) && ((val) >= DBL_MIN))) || \
+									std::isnan(val)	
+
+struct JSONIterator
+{
+	JSONObject* head;
+	JSONObject* current;
+	int headChildCount;
+	int currentChildId;
+	uint8_t isArrayOrObject;
+
+	static JSONIterator CreateJSONIterator(JSONObject* _head);
+
+	JSONIterator CreateJSONIteratorChild() const;
+	JSONIterator CreateJSONIteratorArrayChild() const;
+	JSONIterator CreateJSONIteratorObjectChild() const;
+
+	bool AdvanceIterator();
+
+	uint64_t GetIntegerType() const;
+	double GetFloatType() const;
+	double GetFloatType(double minAbsRange, double maxAbsRange) const;
+	StringView* GetStringViewType() const;
+
+	uint32_t GetCurrentHashCode() const;
+	uint32_t GetCurrentFirstChildHashCode() const;
+};
+
+JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scratch, int* errorCode);
+JSONObject* JSONFromTokenToObjects(JSONToken* tokenHead, Allocator* scratch, int* errorCode, int stackDepth);
+
+int FileCursorRead(FileCursor* cursor, uint32_t cursorReadSize, char* buffer);
+int FileCursorSeek(FileCursor* cursor, uint64_t cursorSeekPosition);
+int FileCursorCheckIfInRange(FileCursor* cursor, uint64_t position);
+
 static constexpr uint32_t jsonhash(const char* str)
 {
 	uint32_t hash = 5381;
@@ -82,10 +133,3 @@ static constexpr uint32_t jsonhash(const char* str)
 
 	return hash;
 }
-
-JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scratch, int* errorCode);
-JSONObject* JSONFromTokenToObjects(JSONToken* tokenHead, Allocator* scratch, int* errorCode, int stackDepth);
-
-int FileCursorRead(FileCursor* cursor, uint32_t cursorReadSize, char* buffer);
-int FileCursorSeek(FileCursor* cursor, uint64_t cursorSeekPosition);
-int FileCursorCheckIfInRange(FileCursor* cursor, uint64_t position);

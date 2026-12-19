@@ -1019,7 +1019,7 @@ void ApplicationLoop::Execute()
 
 		CreateJointVisualData();
 		
-		LoadGLB(STRING_VIEW_FROM_LITERAL("scene.glb"));
+		LoadGLB(STRING_VIEW_FROM_LITERAL("scene2.glb"));
 
 		LoadObject(mainInputString);
 

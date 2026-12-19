@@ -12,6 +12,12 @@ struct JSONParseCreateNumberFSM
 	bool isNegative = false;
 };
 
+struct JSONParseTrueFalseNullFSM
+{
+	char scratchString[7]{};
+	uint8_t scratchCount = 0;
+};
+
 struct JSONParseTraversalFSM
 {
 	JSONToken head{};
@@ -32,12 +38,17 @@ static int JSONParseReadAndHashString(FileCursor* cursor, uint32_t* hashCode, JS
 static void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONToken* element);
 static void JSONParseAddNewItem(JSONParseTraversalFSM* fsm, JSONToken* newItem, uint32_t type, uint32_t hash, JSONParseNumericType numeric);
 static void JSONParsePrintType(uint32_t type);
+static void JSONPushScratchString(JSONParseTrueFalseNullFSM* fsm, char c);
+static void JSONParseCreateBooleanNull(JSONParseTrueFalseNullFSM* fsm, JSONToken* element);
+static void JSONDumpTokens(JSONToken* tokenHead);
 static void AppendToStack(JSONFrame* stack, int stackPtr, JSONObject* obj);
 static void PopConditionalKeyFromFrameStack(JSONFrame* stack, int& stackPtr);
 static void PopConditionalArrayFromFrameStack(JSONFrame* stack, int& stackPtr);
 static void PopFromFrameStack(JSONFrame* stack, int& stackPtr);
 static void PushOnFrameStack(JSONFrame* stack, int& stackPtr, JSONObject* obj, bool isArray, bool isKey, bool isObject);
 static JSONObject* AllocateEmptyJSONObject(Allocator* scratch);
+
+
 
 JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scratch, int* errorCode)
 {
@@ -59,7 +70,7 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 
 	JSONStringView view{};
 
-	char scratchString[5]{};
+	JSONParseTrueFalseNullFSM booleanNullFSM{};
 
 	while (end >= currPtr)
 	{
@@ -93,6 +104,8 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 		{
 			JSONParseCreateNumber(&createNumberFSM, traversalFSM.traversalPrev);
 
+			JSONParseCreateBooleanNull(&booleanNullFSM, traversalFSM.traversalPrev);
+
 			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
 
 			type = END_OBJECT;
@@ -110,6 +123,7 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 		case ',':
 		{
 			JSONParseCreateNumber(&createNumberFSM, traversalFSM.traversalPrev);
+			JSONParseCreateBooleanNull(&booleanNullFSM, traversalFSM.traversalPrev);
 			break;
 		}
 		case '[':
@@ -125,6 +139,8 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 		case ']':
 		{
 			JSONParseCreateNumber(&createNumberFSM, traversalFSM.traversalPrev);
+
+			JSONParseCreateBooleanNull(&booleanNullFSM, traversalFSM.traversalPrev);
 
 			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
 
@@ -188,19 +204,21 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 			}
 			break;
 		}
+		*/
 		case 't':
-		{
-			break;
-		}
 		case 'f':
-		{
-			break;
-		}
 		case 'n':
 		{
+			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
+
+			type = VALUE;
+
+			JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
+
+			JSONPushScratchString(&booleanNullFSM, idiom);
+
 			break;
 		}
-		*/
 		default:
 		{
 			if (isdigit((int)idiom))
@@ -227,6 +245,14 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 					createNumberFSM.currentMultiplicand /= 10.0;
 				}
 			}
+			else if (isalpha((int)idiom))
+			{
+				if (booleanNullFSM.scratchCount)
+				{
+					JSONPushScratchString(&booleanNullFSM, idiom);
+				}
+			}
+
 			break;
 		}
 		}
@@ -234,31 +260,7 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 		currPtr = (cursor->file->filePointer - (cursor->fetchSize - cursor->fetchIter));
 	}
 
-	/*
-	JSONToken* next = traversalFSM.head.next;
-
-	while (next)
-	{
-		if (next->view.stringData)
-			printf("text: %s\n", next->view.stringData);
-		printf("hash: %u\n", next->hashCode);
-		JSONParsePrintType(next->type);
-
-		if (next->type & INTEGER_TYPE)
-		{
-			printf("ui : %lld\n", next->numericType.i);
-		}
-		else if (next->type & FLOAT_TYPE)
-		{
-			printf("float : %f\n", next->numericType.f);
-		}
-
-		printf("-----------\n");
-
-		next = next->next;
-	}
-
-	*/
+	
 
 	*errorCode = cursorReadErr;
 
@@ -267,6 +269,11 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 
 JSONObject* JSONFromTokenToObjects(JSONToken* tokenHead, Allocator* scratch, int* errorCode, int stackDepth)
 {
+	if (stackDepth <= 0)
+	{
+		return nullptr;
+	}
+
 	JSONFrame* stack = (JSONFrame*)scratch->CAllocate(sizeof(JSONFrame) * stackDepth);
 
 	int stackPointer = 0;
@@ -300,6 +307,9 @@ JSONObject* JSONFromTokenToObjects(JSONToken* tokenHead, Allocator* scratch, int
 
 			break;
 		}
+		case VALUE | BOOLEAN_TRUE:
+		case VALUE | BOOLEAN_FALSE:
+		case VALUE | NULL_TYPE:
 		case VALUE | INTEGER_TYPE:
 		case VALUE | FLOAT_TYPE:
 		case VALUE:
@@ -313,6 +323,15 @@ JSONObject* JSONFromTokenToObjects(JSONToken* tokenHead, Allocator* scratch, int
 			obj->view = traverse->view;
 			obj->hashCode = traverse->hashCode;
 			obj->numericType = traverse->numericType;
+
+			if (traverse->type & BOOLEAN_TRUE)
+			{
+				obj->numericType.boolean = true;
+			}
+			else if (traverse->type & BOOLEAN_FALSE)
+			{
+				obj->numericType.boolean = false;
+			}
 
 			break;
 		}
@@ -353,7 +372,6 @@ JSONObject* JSONFromTokenToObjects(JSONToken* tokenHead, Allocator* scratch, int
 			break;
 		}
 		}
-
 
 		traverse = traverse->next;
 	}
@@ -460,6 +478,64 @@ void JSONParsePrintType(uint32_t type)
 	else if (type & BOOLEAN_FALSE)   printf("False\n");
 	else if (type & BOOLEAN_TRUE)    printf("True\n");
 	else if (type & NULL_TYPE)       printf("Null\n");
+}
+
+void JSONPushScratchString(JSONParseTrueFalseNullFSM* fsm, char c)
+{
+	if (fsm->scratchCount < sizeof(fsm->scratchString))
+	{
+		fsm->scratchString[fsm->scratchCount++] = c;
+	}
+}
+
+void JSONParseCreateBooleanNull(JSONParseTrueFalseNullFSM* fsm, JSONToken* element)
+{
+	if (fsm->scratchCount && fsm->scratchCount < sizeof(fsm->scratchString) && (element->type & VALUE))
+	{
+		if (strncmp(fsm->scratchString, "true", 5) == 0)
+		{
+			element->type |= BOOLEAN_TRUE;
+		}
+		else if (strncmp(fsm->scratchString, "false", 6) == 0)
+		{
+			element->type |= BOOLEAN_FALSE;
+		}
+		else if (strncmp(fsm->scratchString, "null", 5) == 0)
+		{
+			element->type |= NULL_TYPE;
+		}
+
+		*fsm = {};
+	}
+}
+
+static void JSONDumpTokens(JSONToken* tokenHead)
+{
+	JSONToken* next = tokenHead;
+
+	while (next)
+	{
+		if (next->view.stringData)
+		{
+			printf("text: %s\n", next->view.stringData);
+		}
+
+		printf("hash: %u\n", next->hashCode);
+		JSONParsePrintType(next->type);
+
+		if (next->type & INTEGER_TYPE)
+		{
+			printf("ui : %lld\n", next->numericType.i);
+		}
+		else if (next->type & FLOAT_TYPE)
+		{
+			printf("float : %f\n", next->numericType.f);
+		}
+
+		printf("-----------\n");
+
+		next = next->next;
+	}
 }
 
 JSONObject* AllocateEmptyJSONObject(Allocator* scratch)
@@ -602,4 +678,168 @@ int FileCursorCheckIfInRange(FileCursor* cursor, uint64_t position)
 	}
 
 	return 0;
+}
+
+JSONIterator JSONIterator::CreateJSONIterator(JSONObject* _head)
+{
+	if (!_head) return {};
+
+	JSONIterator iteratorRet{};
+
+	iteratorRet.head = _head;
+	iteratorRet.current = _head->children;
+	iteratorRet.currentChildId = 0;
+	iteratorRet.headChildCount = GET_JSON_OBJECT_CHILD_COUNT(_head->childrenCountJSONType);
+	iteratorRet.isArrayOrObject = GET_JSON_OBJECT_IS_OBJECT(_head->childrenCountJSONType) ? IS_OBJECT : GET_JSON_OBJECT_IS_ARRAY(_head->childrenCountJSONType) ? IS_ARRAY : IS_KEY;
+
+	return iteratorRet;
+}
+
+JSONIterator JSONIterator::CreateJSONIteratorChild() const
+{
+	return CreateJSONIterator(current);
+}
+
+JSONIterator JSONIterator::CreateJSONIteratorArrayChild() const
+{
+	if (current)
+	{
+		if (current->children)
+		{
+			if (GET_JSON_OBJECT_IS_ARRAY(current->children->childrenCountJSONType))
+			{
+				return CreateJSONIterator(current->children);
+			}
+		}
+	}
+
+	return {};
+}
+
+JSONIterator JSONIterator::CreateJSONIteratorObjectChild() const
+{
+	if (current)
+	{
+		if (current->children)
+		{
+			if (GET_JSON_OBJECT_IS_OBJECT(current->children->childrenCountJSONType))
+			{
+				return CreateJSONIterator(current->children);
+			}
+		}
+	}
+
+	return {};
+}
+
+bool JSONIterator::AdvanceIterator()
+{
+	if (currentChildId < headChildCount)
+	{
+		current = current->nextSibling;
+		currentChildId++;
+	}
+
+	return (current != nullptr);
+}
+
+uint64_t JSONIterator::GetIntegerType() const
+{
+	if (current)
+	{
+		if (isArrayOrObject == IS_OBJECT)
+		{
+			if (current->children)
+			{
+				return current->children->numericType.i;
+			}
+		}
+		else if (isArrayOrObject == IS_ARRAY)
+		{
+			return current->numericType.i;
+		}
+	}
+
+	return (uint64_t)~0;
+}
+
+double JSONIterator::GetFloatType() const
+{
+	if (current)
+	{
+		if (isArrayOrObject == IS_OBJECT)
+		{
+			if (current->children)
+			{
+				return current->children->numericType.f;
+			}
+		}
+		else if (isArrayOrObject == IS_ARRAY)
+		{
+			return current->numericType.f;
+		}
+	}
+
+	return 0.0;
+}
+
+double JSONIterator::GetFloatType(double minAbsRange, double maxAbsRange) const
+{
+	JSONParseNumericType numeric{ 0 };
+
+	if (current)
+	{
+		if (isArrayOrObject == IS_OBJECT)
+		{
+			if (current->children)
+			{
+				numeric = current->children->numericType;
+			}
+		}
+		else if (isArrayOrObject == IS_ARRAY)
+		{
+			numeric = current->numericType;
+		}
+	}
+
+	double elem = numeric.f;
+
+	if (CHECK_JSON_FLOAT(elem))
+	{
+		elem = (double)numeric.i;
+	}
+
+	return elem;
+}
+
+StringView* JSONIterator::GetStringViewType() const
+{
+	if (current)
+	{
+		if (isArrayOrObject == IS_OBJECT)
+		{
+			if (current->children)
+			{
+				return &current->children->view;
+			}
+		}
+		else if (isArrayOrObject == IS_ARRAY)
+		{
+			return &current->view;
+		}
+	}
+
+	return nullptr;
+}
+
+uint32_t JSONIterator::GetCurrentHashCode() const
+{
+	if (!current) return (uint32_t)~0;
+	return current->hashCode;
+}
+
+uint32_t JSONIterator::GetCurrentFirstChildHashCode() const
+{
+	if (!current || !current->children) return (uint32_t)~0;
+	return current->children->hashCode;
 }

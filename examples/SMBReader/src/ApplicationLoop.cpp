@@ -1577,7 +1577,7 @@ void LoadGLB(const StringView& file)
 
 		int cpuMeshRenderable = AllocateCPUMeshRenderable(1);
 
-		int materialHandleIndex = AllocateGPUMaterialData(1);
+		int materialHandleIndex = AllocateGPUMaterialData(MAX(data[i].materialCount, 1));
 
 		int materialRangeIndex = AllocateGPUMaterialRanges(1);
 
@@ -1621,7 +1621,43 @@ void LoadGLB(const StringView& file)
 			-1, -1
 		);
 
-		CreateMaterial(materialHandleIndex, VERTEXNORMAL, -1, 0, Vector4f(0.0, 0.0, 1.0, 1.0), Vector4f(.025, .025, .025, 1.0), 1.0, Vector4f(.04, .06, 0.08, 1.0));
+		int textureIter = 0;
+
+		int blendRangesIndex = DEFAULT_GPU_ITEM_ARRAY_INDEX;
+
+		for (int mat = 0; mat < MAX(data[i].materialCount, 1); mat++)
+		{
+			int materialFlag = 0, textureCount = 0, textureStart = -1;
+
+			std::array<int, 5> blendDetails{};
+
+			if (data[i].hasVertexNormal)
+			{
+				materialFlag |= VERTEXNORMAL;
+			}
+
+			if (data[i].materialComponentFlags[mat] & HAS_ALBEDO_MAP)
+			{
+				materialFlag |= ALBEDOMAPPED;
+
+				textureStart = Read2DImageFromFile(data[i].textures[textureIter++], DDS);
+
+				int currBlendDetail = textureCount++;
+
+				blendDetails[currBlendDetail] = AllocateGPUBlendDescriptions(1);
+		
+				CreateBlendDetails(blendDetails[currBlendDetail], ConstantAlpha, 1.0f);
+			}
+
+			if (textureCount)
+			{
+				blendRangesIndex = AllocateGPUBlendRanges(1);
+				
+				CreateBlendRange(blendRangesIndex, blendDetails.data(), textureCount);
+			}
+
+			CreateMaterial(materialHandleIndex + mat, materialFlag, textureStart, textureCount, Vector4f(1.0, 1.0, 1.0, 1.0), Vector4f(.0, .0, .0, 1.0), 1.0, Vector4f(.0, .0, .0, 1.0));
+		}
 
 		CreateMaterialRange(materialRangeIndex, 1, &materialHandleIndex);
 
@@ -1635,7 +1671,7 @@ void LoadGLB(const StringView& file)
 
 		CreateGPUGeometryRenderable(gpuGeomRenderable, Identity4f(), geomDetailsIndex, geomRendCPUData->renderableMeshStart, geomRendCPUData->renderableMeshCount);
 
-		CreateRenderable(cpuMeshRenderable, gpuMeshRendrables, meshTranslate, gpuGeomRenderable, materialRangeIndex, 1, DEFAULT_GPU_ITEM_ARRAY_INDEX, meshGPUIndex, 1);
+		CreateRenderable(cpuMeshRenderable, gpuMeshRendrables, meshTranslate, gpuGeomRenderable, materialRangeIndex, 1, blendRangesIndex, meshGPUIndex, 1);
 	}
 
 	mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created Sphere Object"));

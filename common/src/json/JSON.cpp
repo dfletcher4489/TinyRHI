@@ -8,8 +8,11 @@ struct JSONParseCreateNumberFSM
 	int64_t currentNumber = 0;
 	double currentMultiplicand = 0.1;
 	double currentFloat = 0.0;
+	uint32_t exponent = 0;
 	bool parsingNumber = false;
 	bool isNegative = false;
+	bool parsingExponent = false;
+	bool isNegativeExponent = false;
 };
 
 struct JSONParseTrueFalseNullFSM
@@ -87,7 +90,7 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 		{
 		case '{':
 		{
-			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
+			JSONToken* newItem = (JSONToken*)scratch->CAllocate(sizeof(JSONToken), alignof(JSONToken));
 
 			type = START_OBJECT;
 
@@ -106,7 +109,7 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 
 			JSONParseCreateBooleanNull(&booleanNullFSM, traversalFSM.traversalPrev);
 
-			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
+			JSONToken* newItem = (JSONToken*)scratch->CAllocate(sizeof(JSONToken), alignof(JSONToken));
 
 			type = END_OBJECT;
 
@@ -128,7 +131,7 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 		}
 		case '[':
 		{
-			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
+			JSONToken* newItem = (JSONToken*)scratch->CAllocate(sizeof(JSONToken), alignof(JSONToken));
 
 			type = START_OF_ARRAY | VALUE;
 
@@ -142,7 +145,7 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 
 			JSONParseCreateBooleanNull(&booleanNullFSM, traversalFSM.traversalPrev);
 
-			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
+			JSONToken* newItem = (JSONToken*)scratch->CAllocate(sizeof(JSONToken), alignof(JSONToken));
 
 			type = END_OF_ARRAY;
 
@@ -154,7 +157,7 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 		{
 			JSONParseReadAndHashString(cursor, &hashcode, &view);
 
-			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
+			JSONToken* newItem = (JSONToken*)scratch->CAllocate(sizeof(JSONToken), alignof(JSONToken));
 
 			type = VALUE;
 
@@ -171,14 +174,33 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 		}
 		case '-':
 		{
-			createNumberFSM.isNegative = true;
+			if (createNumberFSM.parsingExponent)
+			{
+				createNumberFSM.isNegativeExponent = true;
+			}
+			else
+			{
+				createNumberFSM.isNegative = true;
+			}
+			break;
+		}
+		case '+':
+		{
+			if (createNumberFSM.parsingExponent)
+			{
+				createNumberFSM.isNegativeExponent = false;
+			}
+			else
+			{
+				createNumberFSM.isNegative = false;
+			}
 			break;
 		}
 		case '.':
 		{
 			if (!createNumberFSM.parsingNumber)
 			{
-				JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
+				JSONToken* newItem = (JSONToken*)scratch->CAllocate(sizeof(JSONToken), alignof(JSONToken));
 
 				type = FLOAT_TYPE | VALUE;
 
@@ -194,22 +216,11 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 
 			break;
 		}
-		/*
-		case 'e':
-		{
-			if (createNumberFSM.parsingNumber)
-			{
-				traversalFSM.traversalPrev->type &= ~INTEGER_TYPE;
-				traversalFSM.traversalPrev->type |= FLOAT_TYPE;
-			}
-			break;
-		}
-		*/
 		case 't':
 		case 'f':
 		case 'n':
 		{
-			JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
+			JSONToken* newItem = (JSONToken*)scratch->CAllocate(sizeof(JSONToken), alignof(JSONToken));
 
 			type = VALUE;
 
@@ -225,24 +236,32 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 			{
 				if (!createNumberFSM.parsingNumber)
 				{
-					JSONToken* newItem = (JSONToken*)scratch->Allocate(sizeof(JSONToken), alignof(JSONToken));
+					JSONToken* newItem = (JSONToken*)scratch->CAllocate(sizeof(JSONToken), alignof(JSONToken));
 
 					type = INTEGER_TYPE | VALUE;
 
 					JSONParseAddNewItem(&traversalFSM, newItem, type, 0, JSONParseNumericType{ 0 });
 				}
 
-				createNumberFSM.parsingNumber = true;
-
-				if (traversalFSM.traversalPrev->type & INTEGER_TYPE)
+				if (createNumberFSM.parsingExponent)
 				{
-					createNumberFSM.currentNumber = (createNumberFSM.currentNumber * 10) + (int64_t)(idiom - '0');
+					createNumberFSM.exponent *= 10;
+					createNumberFSM.exponent += (uint32_t)(idiom - '0');
 				}
-				else if (traversalFSM.traversalPrev->type & FLOAT_TYPE)
+				else
 				{
-					createNumberFSM.currentFloat += (createNumberFSM.currentMultiplicand * (double)(idiom - '0'));
+					createNumberFSM.parsingNumber = true;
 
-					createNumberFSM.currentMultiplicand /= 10.0;
+					if (traversalFSM.traversalPrev->type & INTEGER_TYPE)
+					{
+						createNumberFSM.currentNumber = (createNumberFSM.currentNumber * 10) + (int64_t)(idiom - '0');
+					}
+					else if (traversalFSM.traversalPrev->type & FLOAT_TYPE)
+					{
+						createNumberFSM.currentFloat += (createNumberFSM.currentMultiplicand * (double)(idiom - '0'));
+
+						createNumberFSM.currentMultiplicand /= 10.0;
+					}
 				}
 			}
 			else if (isalpha((int)idiom))
@@ -251,8 +270,14 @@ JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scrat
 				{
 					JSONPushScratchString(&booleanNullFSM, idiom);
 				}
+				else if (idiom == 'e')
+				{
+					if (createNumberFSM.parsingNumber)
+					{
+						createNumberFSM.parsingExponent = true;
+					}
+				}
 			}
-
 			break;
 		}
 		}

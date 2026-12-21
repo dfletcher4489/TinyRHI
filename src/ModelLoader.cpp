@@ -17,6 +17,8 @@
 #define MAX_GLTF_BUFFER_VIEWS 16
 #define MAX_GLTF_BUFFERS 16
 #define MAX_GLTF_VERTEX_ATTRIBUTES 8
+#define MAX_GLTF_MATERIALS 24
+#define MAX_GLTF_PER_MESH_MATERIALS 8
 
 #define GLTF_JSON_FLOAT_CHECK_LB 1.0e-9
 #define GLTF_JSON_FLOAT_CHECK_UB 1.0e9
@@ -67,6 +69,42 @@ struct GLTFMesh
 	int accesors[MAX_GLTF_VERTEX_ATTRIBUTES];
 	int attributeCount; 
 	int indexAccesor;
+	int materialCount;
+	int materialIndices[MAX_GLTF_PER_MESH_MATERIALS];
+	int nodeIndex;
+};
+
+struct GLTFMaterial
+{
+	StringView* materialName;
+	int baseColorTextureIndex = -1;
+	float metallicFactor;
+	float roughnessFactor;
+	Vector4f colorFactor;
+	bool doubleSided;
+};
+
+struct GLTFTexture
+{
+	int samplerIndex;
+	int sourceImageIndex;
+};
+
+enum GLTFImageType
+{
+	PNG = jsonhash("image/png"),
+};
+
+enum GLTFInternalImageType
+{
+	DDS = 1,
+	BMP = 2,
+};
+
+struct GLTFImage
+{
+	StringView* texturePath;
+	GLTFInternalImageType imageType;
 };
 
 struct GLTFRoot
@@ -74,6 +112,9 @@ struct GLTFRoot
 	int sceneCount; 
 	int nodesCount;
 	int meshCount;
+	int materialCount;
+	int textureCount;
+	int imageCount;
 	int defaultScene;
 	uint32_t currentBufferBeingLoaded;
 	StringView* sceneNames[MAX_GLTF_SCENES];
@@ -91,6 +132,9 @@ struct GLTFRoot
 	GLTFAccessorData accessors[MAX_GLTF_ACCESSORS];
 	uint32_t bufferSizes[MAX_GLTF_BUFFERS];
 	uint32_t glbBufferOffset;
+	GLTFMaterial materials[MAX_GLTF_MATERIALS];
+	GLTFTexture textures[MAX_GLTF_MATERIALS];
+	GLTFImage images[MAX_GLTF_MATERIALS];
 };
 
 static int LoadGLBData(FileCursor* cursor, GLTFRoot* root);
@@ -105,6 +149,9 @@ static int ReadMeshes(const JSONIterator& head, GLTFRoot* root);
 static int ReadAccessors(const JSONIterator& head, GLTFRoot* root);
 static int ReadBufferViews(const JSONIterator& head, GLTFRoot* root);
 static int ReadBuffers(const JSONIterator& head, GLTFRoot* root);
+static int ReadMaterials(const JSONIterator& head, GLTFRoot* root);
+static int ReadTextures(const JSONIterator& head, GLTFRoot* root);
+static int ReadImages(const JSONIterator& head, GLTFRoot* root);
 
 int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** modelData, int* meshCount)
 {
@@ -258,20 +305,20 @@ int ReadGLBParsedJSON(JSONObject* head, GLTFRoot* root)
 		}
 		case jsonhash("materials"):
 		{
-			retCode = 0;
+			retCode = ReadMaterials(mainIter.CreateJSONIteratorChild(), root);
 			break;
 		}
 		case jsonhash("images"):
 		{
-			retCode = 0;
+			retCode = ReadImages(mainIter.CreateJSONIteratorChild(), root);
 			break;
 		}
 		case jsonhash("textures"):
 		{
-			retCode = 0;
+			retCode = ReadTextures(mainIter.CreateJSONIteratorChild(), root);
 			break;
 		}
-		case jsonhash("samnplers"):
+		case jsonhash("samplers"):
 		{
 			retCode = 0;
 			break;
@@ -310,17 +357,21 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRoot* root, Alloca
 
 		ModelData* currOut = &outData[i];
 
-		currOut->translation = root->nodeTranslations[i];
+		currOut->translation = root->nodeTranslations[mesh->nodeIndex];
 
 		currOut->vertexCount = 0;
 
 		currOut->modelComponentFlags = 0;
+
+		currOut->textureCount = 0;
 
 		accessorIndex = mesh->indexAccesor;
 
 		currOut->indexType = (root->accessors[accessorIndex].format == ComponentFormatType::R32_UINT ? 4 :
 			root->accessors[accessorIndex].format == ComponentFormatType::R16_UINT ? 2 : 0);
 		currOut->indexCount = root->accessors[accessorIndex].count;
+
+		currOut->hasVertexNormal = false;
 
 		meshAttributeCount = mesh->attributeCount;
 
@@ -374,6 +425,7 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRoot* root, Alloca
 			case VertexUsage::NORMAL:
 				positionalOffsets[PNORMAL] = compSize;
 				currOut->modelComponentFlags |= NORMAL;
+				currOut->hasVertexNormal = true;
 				break;
 			case VertexUsage::TEX0:
 				positionalOffsets[PTEX0] = compSize;
@@ -479,6 +531,22 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRoot* root, Alloca
 		{
 			FileCursorRead(cursor, currOut->indexType, byteAddressBuffer + (indexComp * currOut->indexType));
 		}
+
+		currOut->materialCount = mesh->materialCount;
+
+		for (int mat = 0; mat < mesh->materialCount; mat++)
+		{
+			GLTFMaterial* material = &root->materials[mesh->materialIndices[mat]];
+
+			currOut->materialComponentFlags[mat] = 0;
+
+			if (material->baseColorTextureIndex >= 0)
+			{
+				uint32_t currIndex = currOut->textureCount++;
+				currOut->textures[currIndex] = *root->images[root->textures[material->baseColorTextureIndex].sourceImageIndex].texturePath;
+				currOut->materialComponentFlags[mat] |= HAS_ALBEDO_MAP;
+			}
+		}
 	}
 
 	return 0;
@@ -559,9 +627,12 @@ int ReadNodes(const JSONIterator& head, GLTFRoot* root)
 			{
 				uint64_t val = objIter.GetIntegerType();
 
-				root->nodeType[val] = MESH;
+				root->nodeType[node] = MESH;
 
 				root->nodeAccessorIndex[node] = val;
+
+				root->meshes[val].nodeIndex = node;
+
 				break;
 			}
 			case jsonhash("name"):
@@ -667,6 +738,11 @@ int ReadMeshes(const JSONIterator& head, GLTFRoot* root)
 						case jsonhash("indices"):
 						{
 							root->meshes[mesh].indexAccesor = objPrimCompsIter.GetIntegerType();
+							break;
+						}
+						case jsonhash("material"):
+						{
+							root->meshes[mesh].materialIndices[root->meshes[mesh].materialCount++] = objPrimCompsIter.GetIntegerType();
 							break;
 						}
 						}
@@ -888,5 +964,150 @@ int ReadBuffers(const JSONIterator& head, GLTFRoot* root)
 		}
 		bufferIter.AdvanceIterator();
 	}
+	return 0;
+}
+
+int ReadMaterials(const JSONIterator& head, GLTFRoot* root)
+{
+	int materialCount = head.headChildCount;
+
+	JSONIterator materialIter = head.CreateJSONIteratorChild();
+
+	root->materialCount = materialCount;
+
+	for (int material = 0; material < materialCount; material++)
+	{
+		JSONIterator objIter = materialIter.CreateJSONIteratorChild();
+		for (int objIndex = 0; objIndex < objIter.headChildCount; objIndex++)
+		{
+			switch (objIter.GetCurrentHashCode())
+			{
+			case jsonhash("doubleSided"):
+				root->materials[material].doubleSided = objIter.GetIntegerType();
+				break;
+			case jsonhash("name"):
+				root->materials[material].materialName = objIter.GetStringViewType();
+				break;
+			case jsonhash("pbrMetallicRoughness"):
+			{
+				JSONIterator pbrIter = objIter.CreateJSONIteratorObjectChild();
+				for (int pbrProp = 0; pbrProp < pbrIter.headChildCount; pbrProp++)
+				{
+					switch (pbrIter.GetCurrentHashCode())
+					{
+					case jsonhash("metallicFactor"):
+						root->materials[material].metallicFactor = pbrIter.GetFloatType(GLTF_JSON_FLOAT_CHECK_LB, GLTF_JSON_FLOAT_CHECK_UB);
+						break;
+					case jsonhash("roughnessFactor"):
+						root->materials[material].roughnessFactor = pbrIter.GetFloatType(GLTF_JSON_FLOAT_CHECK_LB, GLTF_JSON_FLOAT_CHECK_UB);
+						break;
+					case jsonhash("baseColorTexture"):
+					{
+						JSONIterator textureIter = pbrIter.CreateJSONIteratorObjectChild();
+						for (int texProp = 0; texProp < textureIter.headChildCount; texProp++)
+						{
+							switch (textureIter.GetCurrentHashCode())
+							{
+							case jsonhash("index"):
+								root->materials[material].baseColorTextureIndex = textureIter.GetIntegerType();
+								break;
+							}
+
+							textureIter.AdvanceIterator();
+						}
+						break;
+					}
+					}
+					pbrIter.AdvanceIterator();
+				}
+
+				break;
+			}
+			}
+			objIter.AdvanceIterator();
+		}
+		materialIter.AdvanceIterator();
+	}
+
+	return 0;
+}
+
+
+int ReadTextures(const JSONIterator& head, GLTFRoot* root)
+{
+	int textureCount = head.headChildCount;
+
+	JSONIterator textureIter = head.CreateJSONIteratorChild();
+
+	root->textureCount = textureCount;
+
+	for (int texture = 0; texture < textureCount; texture++)
+	{
+		JSONIterator objIter = textureIter.CreateJSONIteratorChild();
+		for (int objIndex = 0; objIndex < objIter.headChildCount; objIndex++)
+		{
+			switch (objIter.GetCurrentHashCode())
+			{
+			case jsonhash("sampler"):
+				root->textures[texture].samplerIndex = objIter.GetIntegerType();
+				break;
+			case jsonhash("source"):
+				root->textures[texture].sourceImageIndex = objIter.GetIntegerType();
+				break;
+			}
+
+			objIter.AdvanceIterator();
+		}
+
+		textureIter.AdvanceIterator();
+	}
+
+	return 0;
+}
+
+int ReadImages(const JSONIterator& head, GLTFRoot* root)
+{
+	int imageCount = head.headChildCount;
+
+	JSONIterator imageIter = head.CreateJSONIteratorChild();
+
+	root->imageCount = imageCount;
+
+	for (int image = 0; image < imageCount; image++)
+	{
+		bool useNameOrURI = false;
+		JSONIterator objIter = imageIter.CreateJSONIteratorChild();
+		for (int objIndex = 0; objIndex < objIter.headChildCount; objIndex++)
+		{
+			switch (objIter.GetCurrentHashCode())
+			{
+			case jsonhash("mimeType"):
+				switch (objIter.GetCurrentFirstChildHashCode())
+				{
+				case PNG:
+					useNameOrURI = false;
+					break;
+				}
+				break;
+			case jsonhash("name"):
+				if (!useNameOrURI)
+				{
+					root->images[image].texturePath = objIter.GetStringViewType();
+				}
+				break;
+			case jsonhash("uri"):
+				if (useNameOrURI)
+				{
+					root->images[image].texturePath = objIter.GetStringViewType();
+				}
+				break;
+			}
+
+			objIter.AdvanceIterator();
+		}
+
+		imageIter.AdvanceIterator();
+	}
+
 	return 0;
 }

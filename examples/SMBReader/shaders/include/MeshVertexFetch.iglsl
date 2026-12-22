@@ -1,3 +1,6 @@
+#ifndef MESH_VERTEX_FETCH_GLSL_H
+#define MESH_VERTEX_FETCH_GLSL_H
+
 vec4 ReconstructVEC4(uint offset)
 {
    uint x = (uint(inputVertices.vertexByteBuffer[offset+3]) << 24 | 
@@ -51,7 +54,6 @@ vec2 ReconstructVEC2(uint offset)
    
    return vec2(uintBitsToFloat(x),uintBitsToFloat(y));
 }
-
 
 int CreateINT16(uint offset)
 {
@@ -144,5 +146,7 @@ vec3 DecompressPosition3FromAABB(uint offset, AxisBox modelBox)
 
     vec3 pos = mix(min, max, unormPos);
 
-	return pos.xyz;
+	return pos;
 }
+
+#endif

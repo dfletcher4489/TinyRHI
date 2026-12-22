@@ -1,3 +1,5 @@
+#ifndef UI_GLSL_H
+#define UI_GLSL_H
 
 #ifdef __cplusplus
 #include "TypeConversion.iglsl"
@@ -184,5 +186,7 @@ float rectBorder(vec2 pos, vec2 rectSize, float margin)
     
     return (d.x<=0.0 && d.y<=0.0) ? 1.0 : 0.0; //within margin
 }
+
+#endif
 
 #endif

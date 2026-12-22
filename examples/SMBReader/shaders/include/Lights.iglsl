@@ -1,3 +1,5 @@
+#ifndef LIGHTS_GLSL_H
+#define LIGHTS_GLSL_H
 
 #ifdef __cplusplus
 #include "TypeConversion.iglsl"
@@ -69,4 +71,6 @@ bool SphereVsFaceFrustum(vec3 distVector, float objRadius, vec3 forward, vec3 up
 
     return (angle * df + du >= -k) && (angle * df - du >= -k) && (angle * df + dr >= -k) && (angle * df - dr >= -k);
 }
+#endif
+
 #endif

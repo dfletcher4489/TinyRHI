@@ -1,3 +1,6 @@
+#ifndef COMMON_GLSL_H
+#define COMMON_GLSL_H
+
 struct VertexIndirectCommand
 {
 	uint vertexCount;
@@ -14,3 +17,5 @@ struct IndexedIndirectCommand
 	int vertexOffset;
 	uint firstInstance;
 };
+
+#endif

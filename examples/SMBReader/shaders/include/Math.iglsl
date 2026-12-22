@@ -1,3 +1,5 @@
+#ifndef MATH_GLSL_H
+#define MATH_GLSL_H
 
 #define TWOPI 6.283185307179586476925286766559
 #define PI 3.1415926535897932384626433832795
@@ -246,3 +248,5 @@ Frustum CreateFrustumPlanes(vec3 forward, vec3 up, vec3 right, float near, float
     return frustum;
 
 }
+
+#endif

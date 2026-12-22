@@ -1,3 +1,5 @@
+#ifndef MESH_GLSL_H
+#define MESH_GLSL_H
 
 #ifdef __cplusplus
 #include "TypeConversion.iglsl"
@@ -167,3 +169,4 @@ mat3 AdjointMatrix(mat4 worldTransform)
 
 #endif
 
+#endif

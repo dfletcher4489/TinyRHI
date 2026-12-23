@@ -1,9 +1,9 @@
 #pragma once
 
-
 #include "Allocator/AppAllocator.h"
 #include "CommonRenderTypes.h"
 #include "math/MathTypes.h"
+#include "imageutils/TextureIO.h"
 
 #include <stdint.h>
 
@@ -14,7 +14,7 @@
 enum MaterialComponentFlags
 {
 	HAS_ALBEDO_MAP = 1,
-	HAS_ALBEDO_COLOR = 2,
+	HAS_NORMAL_MAP = 2,
 };
 
 struct ModelData
@@ -23,16 +23,20 @@ struct ModelData
 	void* indices;
 	StringView textures[MAX_MODEL_MATERIAL_TEXTURES];
 	VertexInputDescription vertexAttributes[MAX_MODEL_VERTEX_INPUT_DESCRIPTIONS];
+	TextureIOType textureTypes[MAX_MODEL_MATERIAL_TEXTURES];
 	uint32_t indexCount;
 	uint32_t indexType;
 	uint32_t vertexCount;
 	uint32_t vertexSize;
-	int modelComponentFlags;
 	AxisBox aabb;
 	Vector3f translation;
 	uint32_t textureCount;
 	uint32_t materialCount;
+	uint32_t modelComponentFlags;
 	uint32_t materialComponentFlags[MAX_MATERIALS];
+	Vector4f albedoColor[MAX_MATERIALS];
+	Vector4f emissiveColor[MAX_MATERIALS];
+	Vector4f specularColor[MAX_MATERIALS];
 	bool hasVertexNormal;
 };
 

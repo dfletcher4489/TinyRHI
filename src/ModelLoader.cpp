@@ -13,12 +13,13 @@
 #define MAX_GLTF_SCENES 4
 #define MAX_GLTF_SCENE_NODES 4
 #define MAX_GLTF_MESHES 4
-#define MAX_GLTF_ACCESSORS 16
-#define MAX_GLTF_BUFFER_VIEWS 16
+#define MAX_GLTF_ACCESSORS 128
+#define MAX_GLTF_BUFFER_VIEWS 128
 #define MAX_GLTF_BUFFERS 16
 #define MAX_GLTF_VERTEX_ATTRIBUTES 8
 #define MAX_GLTF_MATERIALS 24
 #define MAX_GLTF_PER_MESH_MATERIALS 8
+#define MAX_GLTF_PER_MESH_PRIMITIVES 8
 
 #define GLTF_JSON_FLOAT_CHECK_LB 1.0e-9
 #define GLTF_JSON_FLOAT_CHECK_UB 1.0e9
@@ -65,22 +66,28 @@ struct GLTFAccessorData
 
 struct GLTFMesh
 {
-	VertexUsage inputUsages[MAX_GLTF_VERTEX_ATTRIBUTES];
-	int accesors[MAX_GLTF_VERTEX_ATTRIBUTES];
-	int attributeCount; 
-	int indexAccesor;
-	int materialCount;
-	int materialIndices[MAX_GLTF_PER_MESH_MATERIALS];
+	VertexUsage inputUsages[MAX_GLTF_PER_MESH_PRIMITIVES][MAX_GLTF_VERTEX_ATTRIBUTES];
+	int accesors[MAX_GLTF_PER_MESH_PRIMITIVES][MAX_GLTF_VERTEX_ATTRIBUTES];
+	int attributeCount[MAX_GLTF_PER_MESH_PRIMITIVES];
+	int indexAccesor[MAX_GLTF_PER_MESH_PRIMITIVES];
+	int materialCount[MAX_GLTF_PER_MESH_PRIMITIVES];
+	int materialIndices[MAX_GLTF_PER_MESH_PRIMITIVES][MAX_GLTF_PER_MESH_MATERIALS];
 	int nodeIndex;
+	int primitiveCount;
 };
 
 struct GLTFMaterial
 {
 	StringView* materialName;
 	int baseColorTextureIndex = -1;
+	int normalTextureIndex = -1;
+	int emissiveTextureIndex = -1;
+	int metallicRoughnessTextureIndex = -1;
 	float metallicFactor;
 	float roughnessFactor;
-	Vector4f colorFactor;
+	Vector4f albedoFactor = Vector4f(1.0, 1.0, 1.0, 1.0);
+	Vector4f emissiveFactor = Vector4f(0.0, 0.0, 0.0, 1.0);
+	Vector4f specularFactor = Vector4f(0.0, 0.0, 0.0, 1.0);;
 	bool doubleSided;
 };
 
@@ -95,16 +102,10 @@ enum GLTFImageType
 	PNG = jsonhash("image/png"),
 };
 
-enum GLTFInternalImageType
-{
-	DDS = 1,
-	BMP = 2,
-};
-
 struct GLTFImage
 {
 	StringView* texturePath;
-	GLTFInternalImageType imageType;
+	TextureIOType imageType;
 };
 
 struct GLTFRoot
@@ -365,136 +366,198 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRoot* root, Alloca
 
 		currOut->textureCount = 0;
 
-		accessorIndex = mesh->indexAccesor;
-
-		currOut->indexType = (root->accessors[accessorIndex].format == ComponentFormatType::R32_UINT ? 4 :
-			root->accessors[accessorIndex].format == ComponentFormatType::R16_UINT ? 2 : 0);
-		currOut->indexCount = root->accessors[accessorIndex].count;
-
-		currOut->hasVertexNormal = false;
-
-		meshAttributeCount = mesh->attributeCount;
-
-		std::array<int, POSSIZE> positionalOffsets{};
-
-		uint32_t vertexSize = 0;
-
-		for (currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
+		for (uint32_t prim = 0; prim < mesh->primitiveCount; prim++)
 		{
-			currOut->vertexAttributes[currAttribute].vertexusage = mesh->inputUsages[currAttribute];
+			accessorIndex = mesh->indexAccesor[prim];
 
-			accessorIndex = mesh->accesors[currAttribute];
+			currOut->indexType =
+				(root->accessors[accessorIndex].format == ComponentFormatType::R32_UINT ? 4 :
+					root->accessors[accessorIndex].format == ComponentFormatType::R16_UINT ? 2 : 0);
 
-			accessor = &root->accessors[accessorIndex];
+			currOut->indexCount = root->accessors[accessorIndex].count;
 
-			currOut->vertexAttributes[currAttribute].format = accessor->format;
+			currOut->hasVertexNormal = false;
 
-			if (mesh->inputUsages[currAttribute] == VertexUsage::POSITION)
+			currOut->albedoColor[0] = Vector4f(1.0, 1.0, 1.0, 1.0);
+			currOut->specularColor[0] = Vector4f(.0, .0, .0, 1.0);
+			currOut->emissiveColor[0] = Vector4f(.0, .0, .0, 1.0);
+
+			meshAttributeCount = mesh->attributeCount[prim];
+
+			std::array<int, POSSIZE> positionalOffsets{};
+
+			uint32_t vertexSize = 0;
+
+			for (currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
 			{
-				currOut->aabb.max = accessor->max;
-				currOut->aabb.min = accessor->min;
-			}
+				currOut->vertexAttributes[currAttribute].vertexusage = mesh->inputUsages[prim][currAttribute];
 
-			uint32_t compSize = 0;
+				accessorIndex = mesh->accesors[prim][currAttribute];
 
-			switch (accessor->format)
-			{
-			case ComponentFormatType::R32G32B32_SFLOAT:
-				compSize = sizeof(Vector3f);
-				break;
-			case ComponentFormatType::R32G32_SFLOAT:
-				compSize = sizeof(Vector2f);
-				break;
-			}
+				accessor = &root->accessors[accessorIndex];
 
-			vertexSize += compSize;
+				currOut->vertexAttributes[currAttribute].format = accessor->format;
 
-			switch (mesh->inputUsages[currAttribute])
-			{
-			case VertexUsage::POSITION:
-				positionalOffsets[PPOSITION] = compSize;
-				if (compSize == 12)
+				if (mesh->inputUsages[prim][currAttribute] == VertexUsage::POSITION)
 				{
-					currOut->modelComponentFlags |= POSITION3;
+					currOut->aabb.max = accessor->max;
+					currOut->aabb.min = accessor->min;
 				}
-				else if (compSize == 16)
+
+				uint32_t compSize = 0;
+
+				switch (accessor->format)
 				{
-					currOut->modelComponentFlags |= POSITION4;
+				case ComponentFormatType::R32G32B32A32_SFLOAT:
+					compSize = sizeof(Vector4f);
+					break;
+				case ComponentFormatType::R32G32B32_SFLOAT:
+					compSize = sizeof(Vector3f);
+					break;
+				case ComponentFormatType::R32G32_SFLOAT:
+					compSize = sizeof(Vector2f);
+					break;
 				}
-				break;
-			case VertexUsage::NORMAL:
-				positionalOffsets[PNORMAL] = compSize;
-				currOut->modelComponentFlags |= NORMAL;
-				currOut->hasVertexNormal = true;
-				break;
-			case VertexUsage::TEX0:
-				positionalOffsets[PTEX0] = compSize;
-				currOut->modelComponentFlags |= TEXTURE0;
-				break;
+
+				vertexSize += compSize;
+
+				switch (mesh->inputUsages[prim][currAttribute])
+				{
+				case VertexUsage::POSITION:
+					positionalOffsets[PPOSITION] = compSize;
+					if (compSize == 12)
+					{
+						currOut->modelComponentFlags |= POSITION3;
+					}
+					else if (compSize == 16)
+					{
+						currOut->modelComponentFlags |= POSITION4;
+					}
+					break;
+				case VertexUsage::NORMAL:
+					positionalOffsets[PNORMAL] = compSize;
+					currOut->modelComponentFlags |= NORMAL;
+					currOut->hasVertexNormal = true;
+					break;
+				case VertexUsage::TEX0:
+					positionalOffsets[PTEX0] = compSize;
+					currOut->modelComponentFlags |= TEXTURE0;
+					break;
+				case VertexUsage::TEX1:
+					positionalOffsets[PTEX1] = compSize;
+					currOut->modelComponentFlags |= TEXTURE1;
+					break;
+				case VertexUsage::TEX2:
+					positionalOffsets[PTEX2] = compSize;
+					currOut->modelComponentFlags |= TEXTURE2;
+					break;
+				case VertexUsage::TANGENTS:
+					positionalOffsets[PTANGENT] = compSize;
+					currOut->modelComponentFlags |= TANGENT;
+					break;
+				}
+
+				if (currOut->vertexCount)
+				{
+					if (currOut->vertexCount != accessor->count)
+					{
+						return -1;
+					}
+				}
+
+				currOut->vertexCount = accessor->count;
 			}
 
-			if (currOut->vertexCount)
+			currOut->vertexSize = vertexSize;
+
+			currOut->vertices = scratch->Allocate(currOut->vertexSize * currOut->vertexCount);
+			currOut->indices = scratch->Allocate(currOut->indexType * currOut->indexCount);
+
+			byteAddressBuffer = (char*)currOut->vertices;
+
+			for (currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
 			{
-				if (currOut->vertexCount != accessor->count)
+				accessorIndex = mesh->accesors[prim][currAttribute];
+
+				accessor = &root->accessors[accessorIndex];
+
+				viewBuffer = root->binaryBufferLocationsPerView[accessor->bufferView];
+				viewBufferLength = root->byteLength[accessor->bufferView];
+				viewBufferOffset = root->byteOffset[accessor->bufferView];
+				bufferViewTarget = root->bufferViewTargets[accessor->bufferView];
+
+				uint32_t compSize = 0;
+
+				switch (accessor->format)
 				{
-					return -1;
+				case ComponentFormatType::R32G32B32A32_SFLOAT:
+					compSize = sizeof(Vector4f);
+					break;
+				case ComponentFormatType::R32G32B32_SFLOAT:
+					compSize = sizeof(Vector3f);
+					break;
+				case ComponentFormatType::R32G32_SFLOAT:
+					compSize = sizeof(Vector2f);
+					break;
+				}
+
+				uint32_t compByteOffset = 0;
+
+				int pos = 0;
+
+				switch (mesh->inputUsages[prim][currAttribute])
+				{
+				case VertexUsage::POSITION:
+					for (; pos < PPOSITION; pos++)
+						compByteOffset += positionalOffsets[pos];
+					break;
+				case VertexUsage::NORMAL:
+					for (; pos < PNORMAL; pos++)
+						compByteOffset += positionalOffsets[pos];
+					break;
+				case VertexUsage::TEX0:
+					for (; pos < PTEX0; pos++)
+						compByteOffset += positionalOffsets[pos];
+					break;
+				case VertexUsage::TEX1:
+					for (; pos < PTEX1; pos++)
+						compByteOffset += positionalOffsets[pos];
+					break;
+				case VertexUsage::TEX2:
+					for (; pos < PTEX2; pos++)
+						compByteOffset += positionalOffsets[pos];
+					break;
+				case VertexUsage::TANGENTS:
+					for (; pos < PTANGENT; pos++)
+						compByteOffset += positionalOffsets[pos];
+					break;
+				}
+
+				currOut->vertexAttributes[currAttribute].byteoffset = compByteOffset;
+
+				needSeek = FileCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
+
+				if (needSeek)
+				{
+					FileCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
+				}
+
+				for (uint32_t vertComp = 0; vertComp < accessor->count; vertComp++)
+				{
+					char* outByte = byteAddressBuffer + (vertComp * vertexSize) + compByteOffset;
+
+					FileCursorRead(cursor, compSize, outByte);
 				}
 			}
 
-			currOut->vertexCount = accessor->count;
-		}
-
-		currOut->vertexSize = vertexSize;
-
-		currOut->vertices = scratch->Allocate(currOut->vertexSize * currOut->vertexCount);
-		currOut->indices = scratch->Allocate(currOut->indexType * currOut->indexCount);
-
-		byteAddressBuffer = (char*)currOut->vertices;
-
-		for (currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
-		{
-			accessorIndex = mesh->accesors[currAttribute];
-
-			accessor = &root->accessors[accessorIndex];
+			accessor = &root->accessors[mesh->indexAccesor[prim]];
 
 			viewBuffer = root->binaryBufferLocationsPerView[accessor->bufferView];
 			viewBufferLength = root->byteLength[accessor->bufferView];
 			viewBufferOffset = root->byteOffset[accessor->bufferView];
 			bufferViewTarget = root->bufferViewTargets[accessor->bufferView];
 
-			uint32_t compSize = 0;
-
-			switch (accessor->format)
-			{
-			case ComponentFormatType::R32G32B32_SFLOAT:
-				compSize = sizeof(Vector3f);
-				break;
-			case ComponentFormatType::R32G32_SFLOAT:
-				compSize = sizeof(Vector2f);
-				break;
-			}
-
-			uint32_t compByteOffset = 0;
-
-			int pos = 0;
-
-			switch (mesh->inputUsages[currAttribute])
-			{
-			case VertexUsage::POSITION:
-				for (; pos < PPOSITION; pos++)
-					compByteOffset += positionalOffsets[pos];
-				break;
-			case VertexUsage::NORMAL:
-				for (; pos < PNORMAL; pos++)
-					compByteOffset += positionalOffsets[pos];
-				break;
-			case VertexUsage::TEX0:
-				for (; pos < PTEX0; pos++)
-					compByteOffset += positionalOffsets[pos];
-				break;
-			}
-
-			currOut->vertexAttributes[currAttribute].byteoffset = compByteOffset;
+			byteAddressBuffer = (char*)currOut->indices;
 
 			needSeek = FileCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
 
@@ -503,48 +566,46 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRoot* root, Alloca
 				FileCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
 			}
 
-			for (uint32_t vertComp = 0; vertComp < accessor->count; vertComp++)
+			for (uint32_t indexComp = 0; indexComp < accessor->count; indexComp++)
 			{
-				char* outByte = byteAddressBuffer + (vertComp * vertexSize) + compByteOffset;
-
-				FileCursorRead(cursor, compSize, outByte);
+				FileCursorRead(cursor, currOut->indexType, byteAddressBuffer + (indexComp * currOut->indexType));
 			}
-		}
 
-		accessor = &root->accessors[mesh->indexAccesor];
+			currOut->materialCount = MAX(mesh->materialCount[prim], 1);
 
-		viewBuffer = root->binaryBufferLocationsPerView[accessor->bufferView];
-		viewBufferLength = root->byteLength[accessor->bufferView];
-		viewBufferOffset = root->byteOffset[accessor->bufferView];
-		bufferViewTarget = root->bufferViewTargets[accessor->bufferView];
-
-		byteAddressBuffer = (char*)currOut->indices;
-
-		needSeek = FileCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
-
-		if (needSeek)
-		{
-			FileCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
-		}
-
-		for (uint32_t indexComp = 0; indexComp < accessor->count; indexComp++)
-		{
-			FileCursorRead(cursor, currOut->indexType, byteAddressBuffer + (indexComp * currOut->indexType));
-		}
-
-		currOut->materialCount = mesh->materialCount;
-
-		for (int mat = 0; mat < mesh->materialCount; mat++)
-		{
-			GLTFMaterial* material = &root->materials[mesh->materialIndices[mat]];
-
-			currOut->materialComponentFlags[mat] = 0;
-
-			if (material->baseColorTextureIndex >= 0)
+			for (int mat = 0; mat < mesh->materialCount[prim]; mat++)
 			{
-				uint32_t currIndex = currOut->textureCount++;
-				currOut->textures[currIndex] = *root->images[root->textures[material->baseColorTextureIndex].sourceImageIndex].texturePath;
-				currOut->materialComponentFlags[mat] |= HAS_ALBEDO_MAP;
+				GLTFMaterial* material = &root->materials[mesh->materialIndices[prim][mat]];
+
+				currOut->materialComponentFlags[mat] = 0;
+
+				uint32_t gltfTexture = 0, currIndex = 0;
+
+				if (material->baseColorTextureIndex >= 0)
+				{
+					currIndex = currOut->textureCount++;
+
+					gltfTexture = root->textures[material->baseColorTextureIndex].sourceImageIndex;
+
+					currOut->textures[currIndex] = *root->images[gltfTexture].texturePath;
+					currOut->textureTypes[currIndex] = root->images[gltfTexture].imageType;
+					currOut->materialComponentFlags[mat] |= HAS_ALBEDO_MAP;
+				}
+
+				if (material->normalTextureIndex >= 0)
+				{
+					currIndex = currOut->textureCount++;
+
+					gltfTexture = root->textures[material->normalTextureIndex].sourceImageIndex;
+
+					currOut->textures[currIndex] = *root->images[gltfTexture].texturePath;
+					currOut->textureTypes[currIndex] = root->images[gltfTexture].imageType;
+					currOut->materialComponentFlags[mat] |= HAS_NORMAL_MAP;
+				}
+
+				currOut->albedoColor[mat] = material->albedoFactor;
+				currOut->emissiveColor[mat] = material->emissiveFactor;
+				currOut->specularColor[mat] = material->specularFactor;
 			}
 		}
 	}
@@ -696,9 +757,13 @@ int ReadMeshes(const JSONIterator& head, GLTFRoot* root)
 			{
 				JSONIterator primIter = objIter.CreateJSONIteratorArrayChild();
 
+				root->meshes[mesh].primitiveCount = primIter.headChildCount;
+
 				for (int prim = 0; prim < primIter.headChildCount; prim++)
 				{
 					JSONIterator objPrimCompsIter = primIter.CreateJSONIteratorChild();
+					
+					root->meshes[mesh].materialCount[prim] = 0;
 
 					for (int comp = 0; comp < objPrimCompsIter.headChildCount; comp++)
 					{
@@ -710,7 +775,7 @@ int ReadMeshes(const JSONIterator& head, GLTFRoot* root)
 							
 							int attributeCount = attributeIter.headChildCount;
 
-							root->meshes[mesh].attributeCount = attributeCount;
+							root->meshes[mesh].attributeCount[prim] = attributeCount;
 
 							for (int attr = 0; attr < attributeCount; attr++)
 							{
@@ -719,17 +784,26 @@ int ReadMeshes(const JSONIterator& head, GLTFRoot* root)
 								switch (attributeIter.GetCurrentHashCode())
 								{
 								case jsonhash("POSITION"):
-									root->meshes[mesh].inputUsages[attr] = VertexUsage::POSITION;
+									root->meshes[mesh].inputUsages[prim][attr] = VertexUsage::POSITION;
 									break;
 								case jsonhash("NORMAL"):
-									root->meshes[mesh].inputUsages[attr] = VertexUsage::NORMAL;
+									root->meshes[mesh].inputUsages[prim][attr] = VertexUsage::NORMAL;
 									break;
 								case jsonhash("TEXCOORD_0"):
-									root->meshes[mesh].inputUsages[attr] = VertexUsage::TEX0;
+									root->meshes[mesh].inputUsages[prim][attr] = VertexUsage::TEX0;
+									break;
+								case jsonhash("TEXCOORD_1"):
+									root->meshes[mesh].inputUsages[prim][attr] = VertexUsage::TEX1;
+									break;
+								case jsonhash("TEXCOORD_2"):
+									root->meshes[mesh].inputUsages[prim][attr] = VertexUsage::TEX2;
+									break;
+								case jsonhash("TANGENT"):
+									root->meshes[mesh].inputUsages[prim][attr] = VertexUsage::TANGENTS;
 									break;
 								}
 
-								root->meshes[mesh].accesors[attr] = attrIndex;
+								root->meshes[mesh].accesors[prim][attr] = attrIndex;
 
 								attributeIter.AdvanceIterator();
 							}
@@ -737,12 +811,12 @@ int ReadMeshes(const JSONIterator& head, GLTFRoot* root)
 						}
 						case jsonhash("indices"):
 						{
-							root->meshes[mesh].indexAccesor = objPrimCompsIter.GetIntegerType();
+							root->meshes[mesh].indexAccesor[prim] = objPrimCompsIter.GetIntegerType();
 							break;
 						}
 						case jsonhash("material"):
 						{
-							root->meshes[mesh].materialIndices[root->meshes[mesh].materialCount++] = objPrimCompsIter.GetIntegerType();
+							root->meshes[mesh].materialIndices[prim][root->meshes[mesh].materialCount[prim]++] = objPrimCompsIter.GetIntegerType();
 							break;
 						}
 						}
@@ -796,6 +870,11 @@ int ReadAccessors(const JSONIterator& head, GLTFRoot* root)
 			{
 				switch (objIter.GetCurrentFirstChildHashCode())
 				{
+				case jsonhash("VEC4"):
+				{
+					root->accessors[accessor].format = ComponentFormatType::R32G32B32A32_SFLOAT;
+					break;
+				}
 				case jsonhash("VEC3"):
 				{
 					root->accessors[accessor].format = ComponentFormatType::R32G32B32_SFLOAT;
@@ -969,19 +1048,68 @@ int ReadBuffers(const JSONIterator& head, GLTFRoot* root)
 
 int ReadMaterials(const JSONIterator& head, GLTFRoot* root)
 {
-	int materialCount = head.headChildCount;
-
 	JSONIterator materialIter = head.CreateJSONIteratorChild();
+
+	int materialCount = materialIter.headChildCount;
 
 	root->materialCount = materialCount;
 
 	for (int material = 0; material < materialCount; material++)
 	{
 		JSONIterator objIter = materialIter.CreateJSONIteratorChild();
+
+		root->materials[material] = {};
+
 		for (int objIndex = 0; objIndex < objIter.headChildCount; objIndex++)
 		{
 			switch (objIter.GetCurrentHashCode())
 			{
+			case jsonhash("emissiveFactor"):
+			{
+				JSONIterator color = objIter.CreateJSONIteratorArrayChild();
+
+				for (int compIter = 0; compIter < color.headChildCount; compIter++)
+				{
+					double elem = color.GetFloatType(GLTF_JSON_FLOAT_CHECK_LB, GLTF_JSON_FLOAT_CHECK_UB);
+
+					if (compIter == 0)
+					{
+						root->materials[material].emissiveFactor.x = elem;
+					}
+					else if (compIter == 1)
+					{
+						root->materials[material].emissiveFactor.y = elem;
+					}
+					else if (compIter == 2)
+					{
+						root->materials[material].emissiveFactor.z = elem;
+					}
+					else if (compIter == 3)
+					{
+						root->materials[material].emissiveFactor.w = elem;
+					}
+
+					color.AdvanceIterator();
+				}
+
+				break;
+			}
+			case jsonhash("normalTexture"):
+			{
+				JSONIterator textureIter = objIter.CreateJSONIteratorObjectChild();
+				for (int texProp = 0; texProp < textureIter.headChildCount; texProp++)
+				{
+					switch (textureIter.GetCurrentHashCode())
+					{
+					case jsonhash("index"):
+						root->materials[material].normalTextureIndex = textureIter.GetIntegerType();
+						break;
+					}
+
+					textureIter.AdvanceIterator();
+				}
+				break;
+			}
 			case jsonhash("doubleSided"):
 				root->materials[material].doubleSided = objIter.GetIntegerType();
 				break;
@@ -1017,6 +1145,34 @@ int ReadMaterials(const JSONIterator& head, GLTFRoot* root)
 						}
 						break;
 					}
+					case jsonhash("baseColorFactor"):
+					{
+						JSONIterator color = objIter.CreateJSONIteratorArrayChild();
+
+						for (int compIter = 0; compIter < color.headChildCount; compIter++)
+						{
+							double elem = color.GetFloatType(GLTF_JSON_FLOAT_CHECK_LB, GLTF_JSON_FLOAT_CHECK_UB);
+
+							if (compIter == 0)
+							{
+								root->materials[material].albedoFactor.x = elem;
+							}
+							else if (compIter == 1)
+							{
+								root->materials[material].albedoFactor.y = elem;
+							}
+							else if (compIter == 2)
+							{
+								root->materials[material].albedoFactor.z = elem;
+							}
+							else if (compIter == 3)
+							{
+								root->materials[material].albedoFactor.w = elem;
+							}
+
+							color.AdvanceIterator();
+						}
+					}
 					}
 					pbrIter.AdvanceIterator();
 				}
@@ -1032,12 +1188,11 @@ int ReadMaterials(const JSONIterator& head, GLTFRoot* root)
 	return 0;
 }
 
-
 int ReadTextures(const JSONIterator& head, GLTFRoot* root)
 {
-	int textureCount = head.headChildCount;
-
 	JSONIterator textureIter = head.CreateJSONIteratorChild();
+
+	int textureCount = textureIter.headChildCount;
 
 	root->textureCount = textureCount;
 
@@ -1067,9 +1222,9 @@ int ReadTextures(const JSONIterator& head, GLTFRoot* root)
 
 int ReadImages(const JSONIterator& head, GLTFRoot* root)
 {
-	int imageCount = head.headChildCount;
-
 	JSONIterator imageIter = head.CreateJSONIteratorChild();
+
+	int imageCount = imageIter.headChildCount;
 
 	root->imageCount = imageCount;
 
@@ -1093,12 +1248,35 @@ int ReadImages(const JSONIterator& head, GLTFRoot* root)
 				if (!useNameOrURI)
 				{
 					root->images[image].texturePath = objIter.GetStringViewType();
+
+					int extPoint = root->images[image].texturePath->charCount - 4;
+
+					if (strcmp(root->images[image].texturePath->stringData + extPoint, "dds") == 0 || strcmp(root->images[image].texturePath->stringData + extPoint, "DDS") == 0)
+					{
+						root->images[image].imageType = DDS;
+					}
+					else if (strcmp(root->images[image].texturePath->stringData + extPoint, "bmp") == 0 || strcmp(root->images[image].texturePath->stringData + extPoint, "BMP") == 0)
+					{
+						root->images[image].imageType = BMP;
+					}
+
 				}
 				break;
 			case jsonhash("uri"):
 				if (useNameOrURI)
 				{
 					root->images[image].texturePath = objIter.GetStringViewType();
+
+					int extPoint = root->images[image].texturePath->charCount - 4;
+
+					if (strcmp(root->images[image].texturePath->stringData + extPoint, "dds") == 0 || strcmp(root->images[image].texturePath->stringData + extPoint, "DDS") == 0)
+					{
+						root->images[image].imageType = DDS;
+					}
+					else if (strcmp(root->images[image].texturePath->stringData + extPoint, "bmp") == 0 || strcmp(root->images[image].texturePath->stringData + extPoint, "BMP") == 0)
+					{
+						root->images[image].imageType = BMP;
+					}
 				}
 				break;
 			}

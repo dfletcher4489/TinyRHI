@@ -298,7 +298,7 @@ PixelColorData ZeroColorData()
     return data;
 }
 
-float GetPixelBlendWeight(BlendDetails details, uint textureIndex)
+float GetPixelBlendWeight(BlendDetails details)
 {
     float ret = 1.0;
     
@@ -306,13 +306,15 @@ float GetPixelBlendWeight(BlendDetails details, uint textureIndex)
 
     uint handOrFact = GET_BLEND_DETAILS_HANDLE_OR_FACTOR(details.typeAlphaMapHandleBlendFactor);
 
+    uint texCoordIndex = GET_BLEND_DETAILS_HANDLE_TEX_COORDS(details.typeAlphaMapHandleBlendFactor);
+
     switch(type)
     {
         case ConstantAlpha:
             ret = float(handOrFact) / float(BLEND_DETAILS_HANDLE_OR_FACTOR_MAX);
             break;
         case BlendMap:
-            ret = texture(sampler2D(globalImageTextures[handOrFact], globalSamplerLinear), texCoords[textureIndex]).r;
+            ret = texture(sampler2D(globalImageTextures[handOrFact], globalSamplerLinear), texCoords[texCoordIndex]).r;
             break;
         default:
             break;
@@ -333,8 +335,6 @@ void main()
 
     mat3 normalMatrix = mat3(mgrta[1].matrices[renderableIndex]);
 
-    uint textureIndex = 0;
-
     PixelColorData accumulatedColorData = ZeroColorData();
 
     bool lightAffected = false;
@@ -351,7 +351,7 @@ void main()
 
         PixelColorData colorData = ZeroColorData();
 
-        float w =  GetPixelBlendWeight(details, textureIndex);
+        float w = GetPixelBlendWeight(details);
 
         colorData.diffuse = mat.albedoColor.xyz;
         colorData.specular = mat.specular.xyz;
@@ -364,27 +364,33 @@ void main()
 
         uint materialFlacData = GET_MATERIAL_FLAGS(packedMaterialFlacDataTextureCountAndStart);
 
-        uint textureCount = 0; //GET_MATERIAL_TEXTURE_COUNT(packedMaterialFlacDataTextureCountAndStart);
+        uint textureCount = 0;
         
         if ((materialFlacData & ALBEDOMAPPED) == ALBEDOMAPPED)
         {
-           colorData.diffuse *= texture(sampler2D(globalImageTextures[textureStart + (textureCount++)], globalSamplerLinear), texCoords[textureIndex++]).rgb;
+           uint textureImageCoordIndex = tr.indices[textureStart + textureCount++];
+
+           uint textureCoordIndex = GET_TEXTURE_RANGE_TEX_COORD_INDEX(textureImageCoordIndex);
+
+           uint textureImageIndex = GET_TEXTURE_RANGE_TEX_IMAGE_INDEX(textureImageCoordIndex);
+
+           colorData.diffuse *= texture(sampler2D(globalImageTextures[textureImageIndex], globalSamplerLinear), texCoords[textureCoordIndex]).rgb;
         }
     
         if ((materialFlacData & WORLDNORMALMAPPED) == WORLDNORMALMAPPED)
         {
-            vec3 normal = texture(sampler2D(globalImageTextures[textureStart + (textureCount++)], globalSamplerLinear), texCoords[textureIndex++]).rgb;
+            uint textureImageCoordIndex = tr.indices[textureStart + textureCount++];
+
+            uint textureCoordIndex = GET_TEXTURE_RANGE_TEX_COORD_INDEX(textureImageCoordIndex);
+
+            uint textureImageIndex = GET_TEXTURE_RANGE_TEX_IMAGE_INDEX(textureImageCoordIndex);
+
+            vec3 normal = texture(sampler2D(globalImageTextures[textureImageIndex], globalSamplerLinear), texCoords[textureCoordIndex]).rgb;
 
             colorData.normal = normalMatrix * (2.0 * normal.xyz - 1.0);
 
             lightAffected = true;
         } 
-        else if ((materialFlacData & VERTEXNORMAL) == VERTEXNORMAL)
-        {
-            colorData.normal = inNormal;
-
-            lightAffected = true;
-        }
         else if ((materialFlacData & TANGENTNORMALMAPPED) == TANGENTNORMALMAPPED)
         {
             vec3 N = normalize(inNormal);
@@ -395,9 +401,21 @@ void main()
 
             mat3 TBN = mat3(T, B, N);
 
-            vec3 normal = texture(sampler2D(globalImageTextures[textureStart + (textureCount++)], globalSamplerLinear), texCoords[textureIndex++]).rgb;
+            uint textureImageCoordIndex = tr.indices[textureStart + textureCount++];
+
+            uint textureCoordIndex = GET_TEXTURE_RANGE_TEX_COORD_INDEX(textureImageCoordIndex);
+
+            uint textureImageIndex = GET_TEXTURE_RANGE_TEX_IMAGE_INDEX(textureImageCoordIndex);
+
+            vec3 normal = texture(sampler2D(globalImageTextures[textureImageIndex], globalSamplerLinear), texCoords[textureCoordIndex]).rgb;
 
             colorData.normal = TBN * (2.0 * normal.xyz - 1.0);
+
+            lightAffected = true;
+        }
+        else if ((materialFlacData & VERTEXNORMAL) == VERTEXNORMAL)
+        {
+            colorData.normal = inNormal;
 
             lightAffected = true;
         }

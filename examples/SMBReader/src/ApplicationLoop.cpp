@@ -398,7 +398,6 @@ static AllocationInstanceIndex globalBufferLocation;
 static ShaderResourceSetHandle globalBufferDescriptor;
 static ShaderResourceSetHandle globalTexturesDescriptor;
 
-// unused in current form
 static const int globalTextureRangeSize = 4 * KiB;
 static int globalTextureRangeMaxCount = globalTextureRangeSize / sizeof(uint32_t);
 static AllocationInstanceIndex globalTextureRangeAlloc;
@@ -774,7 +773,7 @@ static int AddLight(LightSource lightDesc, int type);
 static void UpdateLight(LightSource& lightDesc, int lightIndex);
 static int CreateBlendRange(int gpuBlendRangeID, int* blendIDs, int blendCount);
 static int CreateBlendDetails(int gpuBlendDescID, int type, float constantAlpha);
-static int CreateBlendDetails(int gpuBlendDescID, int type, int mapID);
+static int CreateBlendDetails(int gpuBlendDescID, int type, int mapID, int texCoordsIndex);
 static TextureIndex ReadCubeImage(StringView* name, int textureCount, TextureIOType ioType);
 static TextureIndex ReadCubeImageUploadByFile(StringView* name, int textureCount, TextureIOType ioType);
 static int Read2DImage(StringView* name, int mipCounts, TextureIOType ioType);
@@ -876,6 +875,9 @@ static int CreateUITools(int maxUIContainers);
 static int CreateFontTexture(StringView* fontName, StringView* fontDataName, uint32_t fontHeight, uint32_t globalHeightModifier, uint32_t globalWidthModifier);
 static void CreateUIText(UIContainer* container, const char* text, int textLength);
 static void CreateFontWidths(CPUFontDataStruct* font, char* fontData, uint32_t fontHeight, uint32_t globalHeightModifier, uint32_t globalWidthModifier);
+
+static int AllocateTextureRange(int rangeCount);
+static int CreateTextureRange(int textureRangeStart, int* textureIndices, int* textureCoordsIndices, int textureCount);
 
 ApplicationLoop::ApplicationLoop(ProgramArgs& _args) :
 	args(_args),
@@ -1019,7 +1021,7 @@ void ApplicationLoop::Execute()
 
 		CreateJointVisualData();
 		
-		LoadGLB(STRING_VIEW_FROM_LITERAL("scene2.glb"));
+		LoadGLB(STRING_VIEW_FROM_LITERAL("scene4.glb"));
 
 		LoadObject(mainInputString);
 
@@ -1561,13 +1563,11 @@ void LoadGLB(const StringView& file)
 
 		meshTranslate.axes.translate = { data[i].translation.x, data[i].translation.y, data[i].translation.z, 1.0};
 
-		int geomDetailsIndex = -1, meshGPUIndex = -1, meshCPUIndex = -1;
+		int geomDetailsIndex = AllocateGPUGeometryDetails(1);
 
-		geomDetailsIndex = AllocateGPUGeometryDetails(1);
+		int meshGPUIndex = AllocateGPUMeshDetails(1);
 
-		meshGPUIndex = AllocateGPUMeshDetails(1);
-
-		meshCPUIndex = AllocateCPUMeshDetails(1);
+		int meshCPUIndex = AllocateCPUMeshDetails(1);
 
 		int geomRenderableCPUDataIndex = AllocateCPUGeometryInstances(1);
 
@@ -1577,7 +1577,7 @@ void LoadGLB(const StringView& file)
 
 		int cpuMeshRenderable = AllocateCPUMeshRenderable(1);
 
-		int materialHandleIndex = AllocateGPUMaterialData(MAX(data[i].materialCount, 1));
+		int materialHandleIndex = AllocateGPUMaterialData(data[i].materialCount);
 
 		int materialRangeIndex = AllocateGPUMaterialRanges(1);
 
@@ -1625,11 +1625,13 @@ void LoadGLB(const StringView& file)
 
 		int blendRangesIndex = DEFAULT_GPU_ITEM_ARRAY_INDEX;
 
-		for (int mat = 0; mat < MAX(data[i].materialCount, 1); mat++)
+		for (int mat = 0; mat < data[i].materialCount; mat++)
 		{
 			int materialFlag = 0, textureCount = 0, textureStart = -1;
 
 			std::array<int, 5> blendDetails{};
+			std::array<int, 5> textureCoordinates{};
+			std::array<int, 5> textureImageIndices{};
 
 			if (data[i].hasVertexNormal)
 			{
@@ -1640,23 +1642,52 @@ void LoadGLB(const StringView& file)
 			{
 				materialFlag |= ALBEDOMAPPED;
 
-				textureStart = Read2DImageFromFile(data[i].textures[textureIter++], DDS);
+				int texture = Read2DImageFromFile(data[i].textures[textureIter], data[i].textureTypes[textureIter]);
 
 				int currBlendDetail = textureCount++;
+
+				textureImageIndices[currBlendDetail] = texture;
+
+				textureCoordinates[currBlendDetail] = 0;
 
 				blendDetails[currBlendDetail] = AllocateGPUBlendDescriptions(1);
 		
 				CreateBlendDetails(blendDetails[currBlendDetail], ConstantAlpha, 1.0f);
+
+				textureIter++;
+			}
+
+			if (data[i].materialComponentFlags[mat] & HAS_NORMAL_MAP)
+			{
+				materialFlag |= TANGENTNORMALMAPPED;
+
+				int texture = Read2DImageFromFile(data[i].textures[textureIter], data[i].textureTypes[textureIter]);
+
+				int currBlendDetail = textureCount++;
+
+				textureImageIndices[currBlendDetail] = texture;
+
+				textureCoordinates[currBlendDetail] = 0;
+
+				blendDetails[currBlendDetail] = AllocateGPUBlendDescriptions(1);
+
+				CreateBlendDetails(blendDetails[currBlendDetail], ConstantAlpha, 1.0f);
+
+				textureIter++;
 			}
 
 			if (textureCount)
 			{
 				blendRangesIndex = AllocateGPUBlendRanges(1);
+
+				textureStart = AllocateTextureRange(textureCount);
+
+				CreateTextureRange(textureStart, textureImageIndices.data(), textureCoordinates.data(), textureCount);
 				
 				CreateBlendRange(blendRangesIndex, blendDetails.data(), textureCount);
 			}
 
-			CreateMaterial(materialHandleIndex + mat, materialFlag, textureStart, textureCount, Vector4f(1.0, 1.0, 1.0, 1.0), Vector4f(.0, .0, .0, 1.0), 1.0, Vector4f(.0, .0, .0, 1.0));
+			CreateMaterial(materialHandleIndex + mat, materialFlag, textureStart, textureCount, data[i].albedoColor[mat], data[i].specularColor[mat], 1.0, data[i].emissiveColor[mat]);
 		}
 
 		CreateMaterialRange(materialRangeIndex, 1, &materialHandleIndex);
@@ -1674,7 +1705,7 @@ void LoadGLB(const StringView& file)
 		CreateRenderable(cpuMeshRenderable, gpuMeshRendrables, meshTranslate, gpuGeomRenderable, materialRangeIndex, 1, blendRangesIndex, meshGPUIndex, 1);
 	}
 
-	mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created Sphere Object"));
+	mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created GLB Objects"));
 
 	return;
 }
@@ -1988,15 +2019,15 @@ void CreateCrateObject()
 {
 	VertexInputDescription inputDescription[7];
 
-	inputDescription[0].byteoffset = 68;
+	inputDescription[0].byteoffset = 52;
 	inputDescription[0].format = ComponentFormatType::R32G32B32A32_SFLOAT;
 	inputDescription[0].vertexusage = VertexUsage::POSITION;
 
-	inputDescription[1].byteoffset = 52;
+	inputDescription[1].byteoffset = 36;
 	inputDescription[1].format = ComponentFormatType::R32G32B32A32_SFLOAT;
 	inputDescription[1].vertexusage = VertexUsage::COLOR0;
 
-	inputDescription[2].byteoffset = 24;
+	inputDescription[2].byteoffset = 8;
 	inputDescription[2].format = ComponentFormatType::R32G32B32_SFLOAT;
 	inputDescription[2].vertexusage = VertexUsage::NORMAL;
 
@@ -2004,17 +2035,9 @@ void CreateCrateObject()
 	inputDescription[3].format = ComponentFormatType::R32G32_SFLOAT;
 	inputDescription[3].vertexusage = VertexUsage::TEX0;
 
-	inputDescription[4].byteoffset = 8;
-	inputDescription[4].format = ComponentFormatType::R32G32_SFLOAT;
-	inputDescription[4].vertexusage = VertexUsage::TEX1;	
-
-	inputDescription[5].byteoffset = 16;
-	inputDescription[5].format = ComponentFormatType::R32G32_SFLOAT;
-	inputDescription[5].vertexusage = VertexUsage::TEX2;
-
-	inputDescription[6].byteoffset = 36;
-	inputDescription[6].format = ComponentFormatType::R32G32B32A32_SFLOAT;
-	inputDescription[6].vertexusage = VertexUsage::TANGENTS;
+	inputDescription[4].byteoffset = 20;
+	inputDescription[4].format = ComponentFormatType::R32G32B32A32_SFLOAT;
+	inputDescription[4].vertexusage = VertexUsage::TANGENTS;
 
 	uint16_t BoxIndices[52] = {
 		2,  1,  0, 1, 
@@ -2134,8 +2157,6 @@ void CreateCrateObject()
 	struct MyVertex
 	{
 		Vector2f texCoords;
-		Vector2f texCoords2;
-		Vector2f texCoords3;
 		Vector3f normal;
 		Vector4f tangent;
 		Vector4f color;
@@ -2156,16 +2177,14 @@ void CreateCrateObject()
 		compVerts[i].color = BoxColors[i];
 		compVerts[i].normal = totalNormals[i];
 		compVerts[i].texCoords = texturesCoordinate[i];
-		compVerts[i].texCoords2 = texturesCoordinate[i];
-		compVerts[i].texCoords3 = texturesCoordinate[i];
 		compVerts[i].tangent = tangents[i];
 	}
 
-	int compressedSize = GetCompressedSize(inputDescription, 7), vertexFlags = COMPRESSED | POSITION4 | COLOR | NORMAL | TEXTURE0 | TEXTURE1 | TEXTURE2 | TANGENT;
+	int compressedSize = GetCompressedSize(inputDescription, 5), vertexFlags = COMPRESSED | POSITION4 | COLOR | NORMAL | TEXTURE0 | TANGENT;
 
 	void* compressedVertexData = AppInstanceTempAllocator.Allocate(compressedSize * 24, 16);
 
-	int totalDataSize = CompressMeshFromVertexStream(inputDescription, 7, sizeof(MyVertex), 24, BOX, compVerts, compressedVertexData, &compressedSize, &vertexFlags);
+	int totalDataSize = CompressMeshFromVertexStream(inputDescription, 5, sizeof(MyVertex), 24, BOX, compVerts, compressedVertexData, &compressedSize, &vertexFlags);
 
 	auto& rendInst = GlobalRenderer::gRenderInstance;
 
@@ -2246,7 +2265,7 @@ void CreateCrateObject()
 	}
 
 	CreateBlendDetails(blendDetailsIndex, ConstantAlpha, 1.0f);
-	CreateBlendDetails(blendDetailsIndex + 1, BlendMap, blendMapped);
+	CreateBlendDetails(blendDetailsIndex + 1, BlendMap, blendMapped, 0);
 
 	std::array blendIndices = { blendDetailsIndex, blendDetailsIndex + 1 };
 
@@ -2254,9 +2273,18 @@ void CreateCrateObject()
 
 	std::array textureHandles = { albedoMapped, normalMapped, skymapped };
 
-	CreateMaterial(materialHandleIndex, ALBEDOMAPPED | TANGENTNORMALMAPPED, albedoMapped, 2, Vector4f(1.0, 1.0, 1.0, 1.0), Vector4f(.025, .025, .025, 1.0), 3.0, Vector4f(.04, .06, 0.08, 1.0));
+	std::array textureCoordIndices = { 0, 0, 0 };
 
-	CreateMaterial(materialHandleIndex + 1, ALBEDOMAPPED, skymapped, 1, Vector4f(1.0, 1.0, 1.0, 1.0), Vector4f(.180, .180, .180, 1.0), 256.0, Vector4f(.04, .06, 0.08, 1.0));
+	int albedoNormalTRange = AllocateTextureRange(2);
+
+	int skyMappedRange = AllocateTextureRange(1);
+
+	CreateTextureRange(albedoNormalTRange, textureHandles.data(), textureCoordIndices.data(), 2);
+	CreateTextureRange(skyMappedRange, textureHandles.data()+2, textureCoordIndices.data()+2, 1);
+
+	CreateMaterial(materialHandleIndex, ALBEDOMAPPED | TANGENTNORMALMAPPED, albedoNormalTRange, 2, Vector4f(1.0, 1.0, 1.0, 1.0), Vector4f(.025, .025, .025, 1.0), 3.0, Vector4f(.04, .06, 0.08, 1.0));
+
+	CreateMaterial(materialHandleIndex + 1, ALBEDOMAPPED, skyMappedRange, 1, Vector4f(1.0, 1.0, 1.0, 1.0), Vector4f(.180, .180, .180, 1.0), 256.0, Vector4f(.04, .06, 0.08, 1.0));
 
 	std::array<int, 2> materialIDs = { materialHandleIndex, materialHandleIndex + 1 };
 
@@ -2455,10 +2483,22 @@ void SMBGeometricalObject(SMBGeoChunk* geoDef, SMBFile* file, int textureBase, i
 
 		base += textureCount;
 
+		std::array<int, 5> textureHandles{}, textureCoords{};
+
+		for (int tex = 0; tex < textureCount; tex++)
+		{
+			textureHandles[tex] = textureStart + tex;
+			textureCoords[tex] = tex;
+		}
+
+		int textureRange = AllocateTextureRange(textureCount);
+
+		CreateTextureRange(textureRange, textureHandles.data(), textureCoords.data(), textureCount);
+
 		CreateMaterial(
 			materialHandleIndex + i,
 			ALBEDOMAPPED | ((textureCount > 1) ? WORLDNORMALMAPPED : type == PosPack6_C16Tex1_Bone2 ? 0 : VERTEXNORMAL), 
-			textureStart, 
+			textureRange,
 			textureCount, 
 			Vector4f(1.0, 1.0, 1.0, 1.0), 
 			Vector4f(.01, .01, .01, 1.0), 1.5, 
@@ -5598,12 +5638,13 @@ int CreateBlendDetails(int gpuBlendDescID, int type, float constantAlpha)
 	return 0;
 }
 
-int CreateBlendDetails(int gpuBlendDescID, int type, int mapID)
+int CreateBlendDetails(int gpuBlendDescID, int type, int mapID, int texCoordsIndex)
 {
 	BlendDetails details{};
 
 	PACK_BLEND_DETAILS_TYPE(details.typeAlphaMapHandleBlendFactor, type);
 	PACK_BLEND_DETAILS_HANDLE_OR_FACTOR(details.typeAlphaMapHandleBlendFactor, mapID);
+	PACK_BLEND_DETAILS_HANDLE_TEX_COORDS(details.typeAlphaMapHandleBlendFactor, texCoordsIndex);
 
 	GlobalRenderer::gRenderInstance.UpdateDriverMemory(&details, globalBlendDetailsLocation, sizeof(BlendDetails), sizeof(BlendDetails) * gpuBlendDescID, TransferType::CACHED);
 
@@ -7416,4 +7457,37 @@ void CreateUIText(UIContainer* container, const char* text, int textLength)
 	}
 
 	container->bitfields.z = PACK_TEXT_DATA(textOffset, textLength);
+}
+
+int AllocateTextureRange(int rangeCount)
+{
+	int texRangeIndex = -1;
+
+	if (((texRangeIndex = textureRangeAllocator.fetch_add(rangeCount)) + rangeCount) > globalTextureRangeMaxCount)
+	{
+		mainAppLogger.AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("Too many texture ranges created"));
+		return -1;
+	}
+
+	return texRangeIndex;
+}
+
+int CreateTextureRange(int textureRangeStart, int* textureIndices, int* textureCoordsIndices, int textureCount)
+{
+	std::array<uint32_t, 8> textureRangesAndIndices{};
+
+	for (int i = 0; i < textureCount; i++)
+	{
+		textureRangesAndIndices[i] = PACK_TEXTURE_RANGE(textureIndices[i], textureCoordsIndices[i]);
+	}
+
+	GlobalRenderer::gRenderInstance.UpdateDriverMemory(
+		textureRangesAndIndices.data(), 
+		globalTextureRangeAlloc, 
+		sizeof(uint32_t) * textureCount, 
+		sizeof(uint32_t) * textureRangeStart, 
+		TransferType::CACHED
+	);
+
+	return 0;
 }

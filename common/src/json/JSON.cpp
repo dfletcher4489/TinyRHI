@@ -783,6 +783,10 @@ uint64_t JSONIterator::GetIntegerType() const
 		{
 			return current->numericType.i;
 		}
+		else
+		{
+			return current->numericType.i;
+		}
 	}
 
 	return (uint64_t)~0;

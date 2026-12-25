@@ -789,6 +789,8 @@ static int FindSMBArenaForUse(int requestedSize);
 static int ReturnSMBArena(int arenaIndex);
 static void LoadObject(const StringView& file);
 static void LoadGLB(const StringView& file);
+static void LoadPreprocessedMesh(const StringView& file);
+static void ProcessModelData(ModelData* data, int meshCount);
 static void LoadThreadedWrapper(StringView& file);
 static int FindWords(const char* words, int charCount);
 static int CreateTexturePools();
@@ -1021,7 +1023,9 @@ void ApplicationLoop::Execute()
 
 		CreateJointVisualData();
 		
-		LoadGLB(STRING_VIEW_FROM_LITERAL("scene4.glb"));
+		//LoadGLB(STRING_VIEW_FROM_LITERAL("scene4.glb"));
+
+		LoadPreprocessedMesh(STRING_VIEW_FROM_LITERAL("scene4.mesh"));
 
 		LoadObject(mainInputString);
 
@@ -1544,14 +1548,8 @@ ImageMemoryIndex GetPoolIndexByFormat(ImageFormat format, DeviceSlabAllocator** 
 	return ret;
 }
 
-void LoadGLB(const StringView& file)
+void ProcessModelData(ModelData* data, int meshCount)
 {
-	ModelData* data;
-
-	int meshCount = 0;
-
-	LoadGLBModel(file, &GlobaScratchAllocator, &data, &meshCount);
-
 	for (int i = 0; i < meshCount; i++)
 	{
 		Matrix4f meshTranslate = Identity4f();
@@ -1561,7 +1559,7 @@ void LoadGLB(const StringView& file)
 			data[i].translation = Vector3f(5.0, 5.0, 2.0);
 		}
 
-		meshTranslate.axes.translate = { data[i].translation.x, data[i].translation.y, data[i].translation.z, 1.0};
+		meshTranslate.axes.translate = { data[i].translation.x, data[i].translation.y, data[i].translation.z, 1.0 };
 
 		int geomDetailsIndex = AllocateGPUGeometryDetails(1);
 
@@ -1651,7 +1649,7 @@ void LoadGLB(const StringView& file)
 				textureCoordinates[currBlendDetail] = 0;
 
 				blendDetails[currBlendDetail] = AllocateGPUBlendDescriptions(1);
-		
+
 				CreateBlendDetails(blendDetails[currBlendDetail], ConstantAlpha, 1.0f);
 
 				textureIter++;
@@ -1683,7 +1681,7 @@ void LoadGLB(const StringView& file)
 				textureStart = AllocateTextureRange(textureCount);
 
 				CreateTextureRange(textureStart, textureImageIndices.data(), textureCoordinates.data(), textureCount);
-				
+
 				CreateBlendRange(blendRangesIndex, blendDetails.data(), textureCount);
 			}
 
@@ -1704,6 +1702,30 @@ void LoadGLB(const StringView& file)
 
 		CreateRenderable(cpuMeshRenderable, gpuMeshRendrables, meshTranslate, gpuGeomRenderable, materialRangeIndex, 1, blendRangesIndex, meshGPUIndex, 1);
 	}
+}
+
+void LoadPreprocessedMesh(const StringView& file)
+{
+	ModelData* data;
+
+	int meshCount = 0;
+
+	LoadModelDataFile(file, &GlobaScratchAllocator, &data, &meshCount);
+
+	ProcessModelData(data, meshCount);
+
+	mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created Preprocessed Mesh Objects"));
+}
+
+void LoadGLB(const StringView& file)
+{
+	ModelData* data;
+
+	int meshCount = 0;
+
+	LoadGLBModel(file, &GlobaScratchAllocator, &data, &meshCount);
+
+	ProcessModelData(data, meshCount);
 
 	mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created GLB Objects"));
 

@@ -1710,6 +1710,10 @@ int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelDat
 
 	OSReadFile(&handle, sizeof(header), (char*)&header);
 
+	int ret = -1;
+
+	const uint32_t totalMeshLoadSize = (offsetof(ModelData, hasVertexNormal) - offsetof(ModelData, vertexAttributes)) + sizeof(modelData[0]->hasVertexNormal);
+
 	if (header.code = 0xADEEDADA)
 	{
 		*meshCount = header.meshCount;
@@ -1718,7 +1722,39 @@ int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelDat
 
 		for (int i = 0; i < header.meshCount; i++)
 		{
+			OSReadFile(&handle, totalMeshLoadSize, (char*)&data[i]);
 
+			for (int j = 0; j < data[i].textureCount; j++)
+			{
+				int charCount = 0;
+
+				OSReadFile(&handle, sizeof(int), (char*)&charCount);
+
+				data[i].textures[j].charCount = charCount;
+
+				char* strData = (char*)scratchAllocator->Allocate(charCount);
+
+				OSReadFile(&handle, charCount, strData);
+
+				data[i].textures[j].stringData = strData;
+			}
+
+			size_t verticesSize = data[i].vertexSize * data[i].vertexCount;
+			size_t indicesSize = data[i].indexType * data[i].indexCount;
+
+			data[i].vertices = scratchAllocator->Allocate(verticesSize);
+			data[i].indices = scratchAllocator->Allocate(indicesSize);
+
+			OSReadFile(&handle, verticesSize, (char*)data[i].vertices);
+			OSReadFile(&handle, indicesSize, (char*)data[i].indices);
 		}
+
+		*modelData = data;
+
+		ret = 0;
 	}
+
+	OSCloseFile(&handle);
+
+	return ret;
 }

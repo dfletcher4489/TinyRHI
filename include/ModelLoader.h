@@ -232,7 +232,6 @@ struct GLTFRootLarge
 
 
 int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelData** modelData, int* meshCount);
-int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** modelData, int* meshCount);
 int LoadGLBModel(StringView fileName, GLTFRootLarge* root, Allocator* scratchAllocator, ModelData** modelData, int* meshCount);
 int WriteOutModelData(OSFileHandle* handle, ModelData* data);
 int WriteOutModelDataHeader(OSFileHandle* handle, uint32_t count);

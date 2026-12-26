@@ -6,8 +6,8 @@
 
 struct GLTFSceneArgs
 {
-	int maxScenes; 
-	int maxNodes;
+	uint32_t maxScenes; 
+	uint32_t maxNodes;
 	StringView** sceneNames;
 	int* sceneNodes;
 	int* sceneNodeCounts;
@@ -15,8 +15,8 @@ struct GLTFSceneArgs
 
 struct GLTFNodesArgs
 {
-	int maxNodes;
-	int maxMeshes;
+	uint32_t maxNodes;
+	uint32_t maxMeshes;
 	StringView** nodeNames;
 	GLTFNodeType* nodeType;
 	int* nodeAccessorIndex;
@@ -26,19 +26,94 @@ struct GLTFNodesArgs
 
 struct GLTFBufferViewsArgs
 {
-	int maxViews;
+	uint32_t maxViews;
 	uint32_t* binaryBufferLocationsPerView;
 	uint32_t* byteLength;
 	uint32_t* byteOffset;
 	GLTFBufferViewTarget* bufferViewTargets;
 };
 
-static int LoadGLBData(FileCursor* cursor, uint32_t* glbBinaryOffset);
-static int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootSmall* root, Allocator* scratch);
-static int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootLarge* root, Allocator* scratch);
+struct LoadGLBRootArgs
+{
+	uint32_t nodeCount;
+	uint32_t meshCount;
+	uint32_t accessorCount;
+	uint32_t bufferViewCount;
+	uint32_t materialCount;
+	uint32_t imageCount;
+	uint32_t textureCount;
+	uint32_t glbBufferOffset;
+	GLTFMesh* meshes;
+	GLTFAccessorData* accessors;
+	uint32_t* binaryBufferLocationsPerView;
+	uint32_t* byteLength;
+	uint32_t* byteOffset;
+	GLTFBufferViewTarget* bufferViewTargets;
+	GLTFMaterial* materials;
+	GLTFImage* images;
+	GLTFTexture* textures;
+	Vector3f* nodeTranslations;
+};
 
-static int ReadGLBParsedJSON(JSONObject* head, GLTFRootSmall* root);
-static int ReadGLBParsedJSON(JSONObject* head, GLTFRootLarge* root);
+struct ReadGLBParsedJSONArgs
+{
+	int* defaultScene;
+
+	int* sceneCount;
+	uint32_t sceneBounds;
+	uint32_t sceneNodeBounds;
+	StringView** sceneNames;
+	int* sceneNodes;
+	int* sceneNodeCounts;
+
+	int* nodesCount;
+	uint32_t nodeBounds;
+	uint32_t nodeMeshBounds;
+	StringView** nodeNames;
+	GLTFNodeType* nodeType;
+	int* nodeAccessorIndex;
+	Vector3f* nodeTranslations;
+
+	int* meshCount;
+	GLTFMesh* meshes;
+	uint32_t meshBounds;
+
+	int* accessorCount;
+	GLTFAccessorData* accessors;
+	uint32_t accessorBounds;
+
+	int* bufferViewCount;
+	uint32_t bufferViewBounds;
+	uint32_t* binaryBufferLocationsPerView;
+	uint32_t* byteLength;
+	uint32_t* byteOffset;
+	GLTFBufferViewTarget* bufferViewTargets;
+
+	int* bufferCount;
+	uint32_t* bufferSizes;
+	uint32_t bufferBounds;
+
+	int* materialCount;
+	GLTFMaterial* materials;
+	uint32_t materialBounds;
+
+	int* imageCount;
+	GLTFImage* images;
+	uint32_t imageBounds;
+
+	int* textureCount;
+	GLTFTexture* textures;
+	uint32_t textureBounds;
+};
+
+static LoadGLBRootArgs CreateLoadGLBRootArgs(GLTFRootSmall* root);
+static LoadGLBRootArgs CreateLoadGLBRootArgs(GLTFRootLarge* root);
+static ReadGLBParsedJSONArgs CreateReadGLBParsedJSONArgs(GLTFRootLarge* root);
+static ReadGLBParsedJSONArgs CreateReadGLBParsedJSONArgs(GLTFRootSmall* root);
+static int LoadGLBData(FileCursor* cursor, uint32_t* glbBinaryOffset);
+static int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs& root, Allocator* scratch);
+
+static int ReadGLBParsedJSON(JSONObject* head, const ReadGLBParsedJSONArgs& args);
 
 static int ReadDefaultScene(const JSONIterator& head, int* defaultSceneOut);
 static int ReadScenes(const JSONIterator& head, int* sceneCount, const GLTFSceneArgs& args);
@@ -50,111 +125,6 @@ static int ReadBuffers(const JSONIterator& head, int* bufferCount, uint32_t* buf
 static int ReadMaterials(const JSONIterator& head, int* materialCount, GLTFMaterial* materials, int maxMaterials);
 static int ReadTextures(const JSONIterator& head, int* textureCount, GLTFTexture* textures, int maxTextures);
 static int ReadImages(const JSONIterator& head, int* imageCount, GLTFImage* images, int maxImages);
-
-int LoadGLBModel(StringView fileName, Allocator* scratchAllocator, ModelData** modelData, int* meshCount)
-{
-	int returnCode = -1;
-
-	uint64_t binaryCount = 0;
-
-	GLBChunkHeader currentHeader{};
-
-	GLBHeader header{};
-
-	OSFileHandle handle{};
-
-	JSONToken* head = nullptr;
-
-	JSONObject* objectHead = nullptr;
-
-	FileCursor cursor;
-
-	ModelData* outPtr = nullptr;
-
-	GLTFRootSmall* root = (GLTFRootSmall*)scratchAllocator->CAllocate(sizeof(GLTFRootSmall));
-
-	int fileRet = OSOpenFile(fileName.stringData, fileName.charCount, READ, &handle);
-
-	if (OS_FILE_SUCCESS != fileRet)
-	{
-		return -1;
-	}
-
-	cursor.file = &handle;
-	cursor.fetchIter = 0;
-	cursor.fetchSize = 0;
-
-	returnCode = FileCursorRead(&cursor, sizeof(GLBHeader), (char*)&header);
-
-	if (returnCode < 0 || header.magic != GLB_MAGIC)
-	{
-		goto cleanup;
-	}
-
-	binaryCount = header.length - 12;
-
-	while (binaryCount)
-	{
-		returnCode = FileCursorRead(&cursor, sizeof(GLBChunkHeader), (char*)&currentHeader);
-
-		if (returnCode < 0 || !currentHeader.chunkLength)
-		{
-			goto cleanup;
-		}
-
-		binaryCount -= sizeof(GLBChunkHeader);
-
-		switch (currentHeader.chunkType)
-		{
-		case GLB_JSON_CHUNK:
-		{
-			head = JSONParseFile(&cursor, currentHeader.chunkLength, scratchAllocator, &returnCode);
-			
-			if (!returnCode)
-			{
-				objectHead = JSONFromTokenToObjects(head, scratchAllocator, &returnCode, 100);
-			}
-
-			if (!returnCode)
-			{
-				returnCode = ReadGLBParsedJSON(objectHead, root);
-			}
-
-			break;
-		}
-		case GLB_BINARY_CHUNK:
-			returnCode = LoadGLBData(&cursor, &root->glbBufferOffset);
-			break;
-		default:
-			goto cleanup;
-		}
-
-		if (returnCode)
-		{
-			goto cleanup;
-		}
-
-		binaryCount -= currentHeader.chunkLength;
-	}
-
-	returnCode = 0;
-
-	outPtr = (ModelData*)scratchAllocator->Allocate(sizeof(ModelData) * root->meshCount);
-
-	if (root->glbBufferOffset)
-	{
-		returnCode = LoadGLBMeshes(&cursor, outPtr, root, scratchAllocator);
-	}
-
-	*meshCount = root->meshCount;
-
-	*modelData = outPtr;
-
-cleanup:
-	OSCloseFile(&handle);
-
-	return returnCode;
-}
 
 int LoadGLBModel(StringView fileName, GLTFRootLarge* root, Allocator* scratchAllocator, ModelData** modelData, int* meshCount)
 {
@@ -176,6 +146,13 @@ int LoadGLBModel(StringView fileName, GLTFRootLarge* root, Allocator* scratchAll
 
 	ModelData* outPtr = nullptr;
 
+	GLTFRootSmall* smroot = nullptr;
+	
+	if (!root)
+	{
+		smroot = (GLTFRootSmall*)scratchAllocator->CAllocate(sizeof(GLTFRootSmall));
+	}
+
 	int fileRet = OSOpenFile(fileName.stringData, fileName.charCount, READ, &handle);
 
 	if (OS_FILE_SUCCESS != fileRet)
@@ -220,7 +197,14 @@ int LoadGLBModel(StringView fileName, GLTFRootLarge* root, Allocator* scratchAll
 
 			if (!returnCode)
 			{
-				returnCode = ReadGLBParsedJSON(objectHead, root);
+				if (!root)
+				{
+					returnCode = ReadGLBParsedJSON(objectHead, CreateReadGLBParsedJSONArgs(smroot));
+				}
+				else
+				{
+					returnCode = ReadGLBParsedJSON(objectHead, CreateReadGLBParsedJSONArgs(root));
+				}
 			}
 
 			break;
@@ -246,7 +230,14 @@ int LoadGLBModel(StringView fileName, GLTFRootLarge* root, Allocator* scratchAll
 
 	if (root->glbBufferOffset)
 	{
-		returnCode = LoadGLBMeshes(&cursor, outPtr, root, scratchAllocator);
+		if (root)
+		{
+			returnCode = LoadGLBMeshes(&cursor, outPtr, CreateLoadGLBRootArgs(root), scratchAllocator);
+		}
+		else
+		{
+			returnCode = LoadGLBMeshes(&cursor, outPtr, CreateLoadGLBRootArgs(smroot), scratchAllocator);
+		}
 	}
 
 	*meshCount = root->meshCount;
@@ -259,7 +250,7 @@ cleanup:
 	return returnCode;
 }
 
-int ReadGLBParsedJSON(JSONObject* head, GLTFRootSmall* root)
+int ReadGLBParsedJSON(JSONObject* head, const ReadGLBParsedJSONArgs& args)
 {
 	int retCode = 0;
 
@@ -271,66 +262,84 @@ int ReadGLBParsedJSON(JSONObject* head, GLTFRootSmall* root)
 		{
 		case jsonhash("scene"):
 		{
-			retCode = ReadDefaultScene(mainIter.CreateJSONIteratorChild(), &root->defaultScene);
+			retCode = ReadDefaultScene(mainIter.CreateJSONIteratorChild(), args.defaultScene);
 			break;
 		}
 		case jsonhash("scenes"):
 		{
-			
-			retCode = ReadScenes(mainIter.CreateJSONIteratorChild(), &root->sceneCount, 
-				{ MAX_GLTF_SCENES_SMALL, MAX_GLTF_SCENE_NODES_SMALL, 
-				root->sceneNames, &root->sceneNodes[0][0],
-				root->sceneNodeCounts }
+			retCode = ReadScenes(mainIter.CreateJSONIteratorChild(), args.sceneCount,
+				{
+					args.sceneBounds,
+					args.sceneNodeBounds,
+					args.sceneNames,
+					args.sceneNodes,
+					args.sceneNodeCounts
+				}
 			);
 			break;
 		}
 		case jsonhash("nodes"):
 		{
-			retCode = ReadNodes(mainIter.CreateJSONIteratorChild(), &root->nodesCount,
-				{ MAX_GLTF_TOTAL_NODES_SMALL, MAX_GLTF_MESHES_SMALL,
-				root->nodeNames, root->nodeType,
-				root->nodeAccessorIndex, root->nodeTranslations, root->meshes });
+			retCode = ReadNodes(mainIter.CreateJSONIteratorChild(), args.nodesCount,
+				{
+					args.nodeBounds,
+					args.nodeMeshBounds,
+					args.nodeNames,
+					args.nodeType,
+					args.nodeAccessorIndex,
+					args.nodeTranslations,
+					args.meshes
+				}
+			);
 			break;
 		}
 		case jsonhash("meshes"):
 		{
-			retCode = ReadMeshes(mainIter.CreateJSONIteratorChild(), &root->meshCount, root->meshes, MAX_GLTF_MESHES_SMALL);
+			retCode = ReadMeshes(mainIter.CreateJSONIteratorChild(),
+				args.meshCount, args.meshes, args.meshBounds);
 			break;
 		}
 		case jsonhash("accessors"):
 		{
-			retCode = ReadAccessors(mainIter.CreateJSONIteratorChild(), &root->accessorCount, root->accessors, MAX_GLTF_ACCESSORS_SMALL);
+			retCode = ReadAccessors(mainIter.CreateJSONIteratorChild(),
+				args.accessorCount, args.accessors, args.accessorBounds);
 			break;
 		}
 		case jsonhash("bufferViews"):
 		{
-			retCode = ReadBufferViews(mainIter.CreateJSONIteratorChild(), &root->bufferViewCount, { 
-				MAX_GLTF_BUFFER_VIEWS_SMALL, 
-				root->binaryBufferLocationsPerView,
-				root->byteLength,
-				root->byteOffset,
-				root->bufferViewTargets
-				});
+			retCode = ReadBufferViews(mainIter.CreateJSONIteratorChild(), args.bufferViewCount,
+				{
+					args.bufferViewBounds,
+					args.binaryBufferLocationsPerView,
+					args.byteLength,
+					args.byteOffset,
+					args.bufferViewTargets
+				}
+			);
 			break;
 		}
 		case jsonhash("buffers"):
 		{
-			retCode = ReadBuffers(mainIter.CreateJSONIteratorChild(), &root->bufferCount, root->bufferSizes, MAX_GLTF_BUFFERS_SMALL);
+			retCode = ReadBuffers(mainIter.CreateJSONIteratorChild(),
+				args.bufferCount, args.bufferSizes, args.bufferBounds);
 			break;
 		}
 		case jsonhash("materials"):
 		{
-			retCode = ReadMaterials(mainIter.CreateJSONIteratorChild(), &root->materialCount, root->materials, MAX_GLTF_MATERIALS_SMALL);
+			retCode = ReadMaterials(mainIter.CreateJSONIteratorChild(),
+				args.materialCount, args.materials, args.materialBounds);
 			break;
 		}
 		case jsonhash("images"):
 		{
-			retCode = ReadImages(mainIter.CreateJSONIteratorChild(), &root->imageCount, root->images, MAX_GLTF_IMAGES_SMALL);
+			retCode = ReadImages(mainIter.CreateJSONIteratorChild(),
+				args.imageCount, args.images, args.imageBounds);
 			break;
 		}
 		case jsonhash("textures"):
 		{
-			retCode = ReadTextures(mainIter.CreateJSONIteratorChild(), &root->textureCount, root->textures, MAX_GLTF_TEXTURES_SMALL);
+			retCode = ReadTextures(mainIter.CreateJSONIteratorChild(),
+				args.textureCount, args.textures, args.textureBounds);
 			break;
 		}
 		case jsonhash("samplers"):
@@ -346,95 +355,117 @@ int ReadGLBParsedJSON(JSONObject* head, GLTFRootSmall* root)
 	return retCode;
 }
 
-int ReadGLBParsedJSON(JSONObject* head, GLTFRootLarge* root)
+ReadGLBParsedJSONArgs CreateReadGLBParsedJSONArgs(GLTFRootSmall* root)
 {
-	int retCode = 0;
-
-	JSONIterator mainIter = JSONIterator::CreateJSONIterator(head);
-
-	do
+	return
 	{
-		switch (mainIter.GetCurrentHashCode())
-		{
-		case jsonhash("scene"):
-		{
-			retCode = ReadDefaultScene(mainIter.CreateJSONIteratorChild(), &root->defaultScene);
-			break;
-		}
-		case jsonhash("scenes"):
-		{
-			retCode = ReadScenes(mainIter.CreateJSONIteratorChild(), &root->sceneCount,
-				{ MAX_GLTF_SCENES_LARGE, MAX_GLTF_SCENE_NODES_LARGE,
-				root->sceneNames, &root->sceneNodes[0][0],
-				root->sceneNodeCounts }
-			);
-			break;
-		}
-		case jsonhash("nodes"):
-		{
-			retCode = ReadNodes(mainIter.CreateJSONIteratorChild(), &root->nodesCount,
-				{ MAX_GLTF_TOTAL_NODES_LARGE, MAX_GLTF_MESHES_LARGE,
-				root->nodeNames, root->nodeType,
-				root->nodeAccessorIndex, root->nodeTranslations, root->meshes });
-			break;
-		}
-		case jsonhash("meshes"):
-		{
-			retCode = ReadMeshes(mainIter.CreateJSONIteratorChild(), &root->meshCount, root->meshes, MAX_GLTF_MESHES_LARGE);
-			break;
-		}
-		case jsonhash("accessors"):
-		{
-			retCode = ReadAccessors(mainIter.CreateJSONIteratorChild(), &root->accessorCount, root->accessors, MAX_GLTF_ACCESSORS_LARGE);
-			break;
-		}
-		case jsonhash("bufferViews"):
-		{
-			retCode = ReadBufferViews(mainIter.CreateJSONIteratorChild(), &root->bufferViewCount, {
-				MAX_GLTF_BUFFER_VIEWS_LARGE,
-				root->binaryBufferLocationsPerView,
-				root->byteLength,
-				root->byteOffset,
-				root->bufferViewTargets
-				});
-			break;
-		}
-		case jsonhash("buffers"):
-		{
-			retCode = ReadBuffers(mainIter.CreateJSONIteratorChild(), &root->bufferCount, root->bufferSizes, MAX_GLTF_BUFFERS_LARGE);
-			break;
-		}
-		case jsonhash("materials"):
-		{
-			retCode = ReadMaterials(mainIter.CreateJSONIteratorChild(), &root->materialCount, root->materials, MAX_GLTF_MATERIALS_LARGE);
-			break;
-		}
-		case jsonhash("images"):
-		{
-			retCode = ReadImages(mainIter.CreateJSONIteratorChild(), &root->imageCount, root->images, MAX_GLTF_IMAGES_LARGE);
-			break;
-		}
-		case jsonhash("textures"):
-		{
-			retCode = ReadTextures(mainIter.CreateJSONIteratorChild(), &root->textureCount, root->textures, MAX_GLTF_TEXTURES_LARGE);
-			break;
-		}
-		case jsonhash("samplers"):
-		{
-			retCode = 0;
-			break;
-		}
-		default:
-			break;
-		}
-	} while (mainIter.AdvanceIterator() && !retCode);
+		&root->defaultScene,
 
-	return retCode;
+		&root->sceneCount,
+		MAX_GLTF_SCENES_SMALL,
+		MAX_GLTF_SCENE_NODES_SMALL,
+		root->sceneNames,
+		&root->sceneNodes[0][0],
+		root->sceneNodeCounts,
+
+		&root->nodesCount,
+		MAX_GLTF_TOTAL_NODES_SMALL,
+		MAX_GLTF_MESHES_SMALL,
+		root->nodeNames,
+		root->nodeType,
+		root->nodeAccessorIndex,
+		root->nodeTranslations,
+
+		&root->meshCount,
+		root->meshes,
+		MAX_GLTF_MESHES_SMALL,
+
+		&root->accessorCount,
+		root->accessors,
+		MAX_GLTF_ACCESSORS_SMALL,
+
+		&root->bufferViewCount,
+		MAX_GLTF_BUFFER_VIEWS_SMALL,
+		root->binaryBufferLocationsPerView,
+		root->byteLength,
+		root->byteOffset,
+		root->bufferViewTargets,
+
+		&root->bufferCount,
+		root->bufferSizes,
+		MAX_GLTF_BUFFERS_SMALL,
+
+		&root->materialCount,
+		root->materials,
+		MAX_GLTF_MATERIALS_SMALL,
+
+		&root->imageCount,
+		root->images,
+		MAX_GLTF_IMAGES_SMALL,
+
+		&root->textureCount,
+		root->textures,
+		MAX_GLTF_TEXTURES_SMALL
+	};
 }
 
-int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootLarge* root, Allocator* scratch)
+ReadGLBParsedJSONArgs CreateReadGLBParsedJSONArgs(GLTFRootLarge* root)
 {
-	uint32_t meshCount = root->meshCount;
+	return
+	{
+		&root->defaultScene,
+
+		&root->sceneCount,
+		MAX_GLTF_SCENES_LARGE,
+		MAX_GLTF_SCENE_NODES_LARGE,
+		root->sceneNames,
+		&root->sceneNodes[0][0],
+		root->sceneNodeCounts,
+
+		&root->nodesCount,
+		MAX_GLTF_TOTAL_NODES_LARGE,
+		MAX_GLTF_MESHES_LARGE,
+		root->nodeNames,
+		root->nodeType,
+		root->nodeAccessorIndex,
+		root->nodeTranslations,
+
+		&root->meshCount,
+		root->meshes,
+		MAX_GLTF_MESHES_LARGE,
+
+		&root->accessorCount,
+		root->accessors,
+		MAX_GLTF_ACCESSORS_LARGE,
+
+		&root->bufferViewCount,
+		MAX_GLTF_BUFFER_VIEWS_LARGE,
+		root->binaryBufferLocationsPerView,
+		root->byteLength,
+		root->byteOffset,
+		root->bufferViewTargets,
+
+		&root->bufferCount,
+		root->bufferSizes,
+		MAX_GLTF_BUFFERS_LARGE,
+
+		&root->materialCount,
+		root->materials,
+		MAX_GLTF_MATERIALS_LARGE,
+
+		&root->imageCount,
+		root->images,
+		MAX_GLTF_IMAGES_LARGE,
+
+		&root->textureCount,
+		root->textures,
+		MAX_GLTF_TEXTURES_LARGE
+	};
+}
+
+int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs& root, Allocator* scratch)
+{
+	uint32_t meshCount = root.meshCount;
 
 	uint32_t viewBuffer;
 	uint32_t viewBufferLength;
@@ -453,11 +484,11 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootLarge* root, A
 
 	for (uint32_t i = 0; i < meshCount; i++)
 	{
-		GLTFMesh* mesh = &root->meshes[i];
+		GLTFMesh* mesh = &root.meshes[i];
 
 		ModelData* currOut = &outData[i];
 
-		currOut->translation = root->nodeTranslations[mesh->nodeIndex];
+		currOut->translation = root.nodeTranslations[mesh->nodeIndex];
 
 		currOut->vertexCount = 0;
 
@@ -470,10 +501,10 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootLarge* root, A
 			accessorIndex = mesh->indexAccesor[prim];
 
 			currOut->indexType =
-				(root->accessors[accessorIndex].format == ComponentFormatType::R32_UINT ? 4 :
-					root->accessors[accessorIndex].format == ComponentFormatType::R16_UINT ? 2 : 0);
+				(root.accessors[accessorIndex].format == ComponentFormatType::R32_UINT ? 4 :
+					root.accessors[accessorIndex].format == ComponentFormatType::R16_UINT ? 2 : 0);
 
-			currOut->indexCount = root->accessors[accessorIndex].count;
+			currOut->indexCount = root.accessors[accessorIndex].count;
 
 			currOut->hasVertexNormal = false;
 
@@ -493,7 +524,7 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootLarge* root, A
 
 				accessorIndex = mesh->accesors[prim][currAttribute];
 
-				accessor = &root->accessors[accessorIndex];
+				accessor = &root.accessors[accessorIndex];
 
 				currOut->vertexAttributes[currAttribute].format = accessor->format;
 
@@ -578,12 +609,12 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootLarge* root, A
 			{
 				accessorIndex = mesh->accesors[prim][currAttribute];
 
-				accessor = &root->accessors[accessorIndex];
+				accessor = &root.accessors[accessorIndex];
 
-				viewBuffer = root->binaryBufferLocationsPerView[accessor->bufferView];
-				viewBufferLength = root->byteLength[accessor->bufferView];
-				viewBufferOffset = root->byteOffset[accessor->bufferView];
-				bufferViewTarget = root->bufferViewTargets[accessor->bufferView];
+				viewBuffer = root.binaryBufferLocationsPerView[accessor->bufferView];
+				viewBufferLength = root.byteLength[accessor->bufferView];
+				viewBufferOffset = root.byteOffset[accessor->bufferView];
+				bufferViewTarget = root.bufferViewTargets[accessor->bufferView];
 
 				uint32_t compSize = 0;
 
@@ -634,11 +665,11 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootLarge* root, A
 
 				currOut->vertexAttributes[currAttribute].byteoffset = compByteOffset;
 
-				needSeek = FileCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
+				needSeek = FileCursorCheckIfInRange(cursor, root.glbBufferOffset + viewBufferOffset);
 
 				if (needSeek)
 				{
-					FileCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
+					FileCursorSeek(cursor, root.glbBufferOffset + viewBufferOffset);
 				}
 
 				for (uint32_t vertComp = 0; vertComp < accessor->count; vertComp++)
@@ -649,20 +680,20 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootLarge* root, A
 				}
 			}
 
-			accessor = &root->accessors[mesh->indexAccesor[prim]];
+			accessor = &root.accessors[mesh->indexAccesor[prim]];
 
-			viewBuffer = root->binaryBufferLocationsPerView[accessor->bufferView];
-			viewBufferLength = root->byteLength[accessor->bufferView];
-			viewBufferOffset = root->byteOffset[accessor->bufferView];
-			bufferViewTarget = root->bufferViewTargets[accessor->bufferView];
+			viewBuffer = root.binaryBufferLocationsPerView[accessor->bufferView];
+			viewBufferLength = root.byteLength[accessor->bufferView];
+			viewBufferOffset = root.byteOffset[accessor->bufferView];
+			bufferViewTarget = root.bufferViewTargets[accessor->bufferView];
 
 			byteAddressBuffer = (char*)currOut->indices;
 
-			needSeek = FileCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
+			needSeek = FileCursorCheckIfInRange(cursor, root.glbBufferOffset + viewBufferOffset);
 
 			if (needSeek)
 			{
-				FileCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
+				FileCursorSeek(cursor, root.glbBufferOffset + viewBufferOffset);
 			}
 
 			for (uint32_t indexComp = 0; indexComp < accessor->count; indexComp++)
@@ -674,7 +705,7 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootLarge* root, A
 
 			for (int mat = 0; mat < mesh->materialCount[prim]; mat++)
 			{
-				GLTFMaterial* material = &root->materials[mesh->materialIndices[prim][mat]];
+				GLTFMaterial* material = &root.materials[mesh->materialIndices[prim][mat]];
 
 				currOut->materialComponentFlags[mat] = 0;
 
@@ -684,10 +715,10 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootLarge* root, A
 				{
 					currIndex = currOut->textureCount++;
 
-					gltfTexture = root->textures[material->baseColorTextureIndex].sourceImageIndex;
+					gltfTexture = root.textures[material->baseColorTextureIndex].sourceImageIndex;
 
-					currOut->textures[currIndex] = *root->images[gltfTexture].texturePath;
-					currOut->textureTypes[currIndex] = root->images[gltfTexture].imageType;
+					currOut->textures[currIndex] = *root.images[gltfTexture].texturePath;
+					currOut->textureTypes[currIndex] = root.images[gltfTexture].imageType;
 					currOut->materialComponentFlags[mat] |= HAS_ALBEDO_MAP;
 				}
 
@@ -695,10 +726,10 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootLarge* root, A
 				{
 					currIndex = currOut->textureCount++;
 
-					gltfTexture = root->textures[material->normalTextureIndex].sourceImageIndex;
+					gltfTexture = root.textures[material->normalTextureIndex].sourceImageIndex;
 
-					currOut->textures[currIndex] = *root->images[gltfTexture].texturePath;
-					currOut->textureTypes[currIndex] = root->images[gltfTexture].imageType;
+					currOut->textures[currIndex] = *root.images[gltfTexture].texturePath;
+					currOut->textureTypes[currIndex] = root.images[gltfTexture].imageType;
 					currOut->materialComponentFlags[mat] |= HAS_NORMAL_MAP;
 				}
 
@@ -712,284 +743,54 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootLarge* root, A
 	return 0;
 }
 
-int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, GLTFRootSmall* root, Allocator* scratch)
+LoadGLBRootArgs CreateLoadGLBRootArgs(GLTFRootSmall* root)
 {
-	uint32_t meshCount = root->meshCount;
-
-	uint32_t viewBuffer;
-	uint32_t viewBufferLength;
-	uint32_t viewBufferOffset;
-	GLTFBufferViewTarget bufferViewTarget;
-	
-	uint32_t meshAttributeCount;
-	uint32_t currAttribute;
-	uint32_t accessorIndex;
-
-	GLTFAccessorData* accessor;
-
-	int needSeek = 0;
-
-	char* byteAddressBuffer;
-
-	for (uint32_t i = 0; i < meshCount; i++)
+	return
 	{
-		GLTFMesh* mesh = &root->meshes[i];
+		(uint32_t)root->nodesCount,
+		(uint32_t)root->meshCount,
+		(uint32_t)root->accessorCount,
+		(uint32_t)root->bufferViewCount,
+		(uint32_t)root->materialCount,
+		(uint32_t)root->imageCount,
+		(uint32_t)root->textureCount,
+		root->glbBufferOffset,
+		root->meshes,
+		root->accessors,
+		root->binaryBufferLocationsPerView,
+		root->byteLength,
+		root->byteOffset,
+		root->bufferViewTargets,
+		root->materials,
+		root->images,
+		root->textures,
+		root->nodeTranslations
+	};
+}
 
-		ModelData* currOut = &outData[i];
-
-		currOut->translation = root->nodeTranslations[mesh->nodeIndex];
-
-		currOut->vertexCount = 0;
-
-		currOut->modelComponentFlags = 0;
-
-		currOut->textureCount = 0;
-
-		for (uint32_t prim = 0; prim < mesh->primitiveCount; prim++)
-		{
-			accessorIndex = mesh->indexAccesor[prim];
-
-			currOut->indexType =
-				(root->accessors[accessorIndex].format == ComponentFormatType::R32_UINT ? 4 :
-					root->accessors[accessorIndex].format == ComponentFormatType::R16_UINT ? 2 : 0);
-
-			currOut->indexCount = root->accessors[accessorIndex].count;
-
-			currOut->hasVertexNormal = false;
-
-			currOut->albedoColor[0] = Vector4f(1.0, 1.0, 1.0, 1.0);
-			currOut->specularColor[0] = Vector4f(.0, .0, .0, 1.0);
-			currOut->emissiveColor[0] = Vector4f(.0, .0, .0, 1.0);
-
-			meshAttributeCount = mesh->attributeCount[prim];
-
-			std::array<int, POSSIZE> positionalOffsets{};
-
-			uint32_t vertexSize = 0;
-
-			for (currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
-			{
-				currOut->vertexAttributes[currAttribute].vertexusage = mesh->inputUsages[prim][currAttribute];
-
-				accessorIndex = mesh->accesors[prim][currAttribute];
-
-				accessor = &root->accessors[accessorIndex];
-
-				currOut->vertexAttributes[currAttribute].format = accessor->format;
-
-				if (mesh->inputUsages[prim][currAttribute] == VertexUsage::POSITION)
-				{
-					currOut->aabb.max = accessor->max;
-					currOut->aabb.min = accessor->min;
-				}
-
-				uint32_t compSize = 0;
-
-				switch (accessor->format)
-				{
-				case ComponentFormatType::R32G32B32A32_SFLOAT:
-					compSize = sizeof(Vector4f);
-					break;
-				case ComponentFormatType::R32G32B32_SFLOAT:
-					compSize = sizeof(Vector3f);
-					break;
-				case ComponentFormatType::R32G32_SFLOAT:
-					compSize = sizeof(Vector2f);
-					break;
-				}
-
-				vertexSize += compSize;
-
-				switch (mesh->inputUsages[prim][currAttribute])
-				{
-				case VertexUsage::POSITION:
-					positionalOffsets[PPOSITION] = compSize;
-					if (compSize == 12)
-					{
-						currOut->modelComponentFlags |= POSITION3;
-					}
-					else if (compSize == 16)
-					{
-						currOut->modelComponentFlags |= POSITION4;
-					}
-					break;
-				case VertexUsage::NORMAL:
-					positionalOffsets[PNORMAL] = compSize;
-					currOut->modelComponentFlags |= NORMAL;
-					currOut->hasVertexNormal = true;
-					break;
-				case VertexUsage::TEX0:
-					positionalOffsets[PTEX0] = compSize;
-					currOut->modelComponentFlags |= TEXTURE0;
-					break;
-				case VertexUsage::TEX1:
-					positionalOffsets[PTEX1] = compSize;
-					currOut->modelComponentFlags |= TEXTURE1;
-					break;
-				case VertexUsage::TEX2:
-					positionalOffsets[PTEX2] = compSize;
-					currOut->modelComponentFlags |= TEXTURE2;
-					break;
-				case VertexUsage::TANGENTS:
-					positionalOffsets[PTANGENT] = compSize;
-					currOut->modelComponentFlags |= TANGENT;
-					break;
-				}
-
-				if (currOut->vertexCount)
-				{
-					if (currOut->vertexCount != accessor->count)
-					{
-						return -1;
-					}
-				}
-
-				currOut->vertexCount = accessor->count;
-			}
-
-			currOut->vertexSize = vertexSize;
-
-			currOut->vertices = scratch->Allocate(currOut->vertexSize * currOut->vertexCount);
-			currOut->indices = scratch->Allocate(currOut->indexType * currOut->indexCount);
-
-			byteAddressBuffer = (char*)currOut->vertices;
-
-			for (currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
-			{
-				accessorIndex = mesh->accesors[prim][currAttribute];
-
-				accessor = &root->accessors[accessorIndex];
-
-				viewBuffer = root->binaryBufferLocationsPerView[accessor->bufferView];
-				viewBufferLength = root->byteLength[accessor->bufferView];
-				viewBufferOffset = root->byteOffset[accessor->bufferView];
-				bufferViewTarget = root->bufferViewTargets[accessor->bufferView];
-
-				uint32_t compSize = 0;
-
-				switch (accessor->format)
-				{
-				case ComponentFormatType::R32G32B32A32_SFLOAT:
-					compSize = sizeof(Vector4f);
-					break;
-				case ComponentFormatType::R32G32B32_SFLOAT:
-					compSize = sizeof(Vector3f);
-					break;
-				case ComponentFormatType::R32G32_SFLOAT:
-					compSize = sizeof(Vector2f);
-					break;
-				}
-
-				uint32_t compByteOffset = 0;
-
-				int pos = 0;
-
-				switch (mesh->inputUsages[prim][currAttribute])
-				{
-				case VertexUsage::POSITION:
-					for (; pos < PPOSITION; pos++)
-						compByteOffset += positionalOffsets[pos];
-					break;
-				case VertexUsage::NORMAL:
-					for (; pos < PNORMAL; pos++)
-						compByteOffset += positionalOffsets[pos];
-					break;
-				case VertexUsage::TEX0:
-					for (; pos < PTEX0; pos++)
-						compByteOffset += positionalOffsets[pos];
-					break;
-				case VertexUsage::TEX1:
-					for (; pos < PTEX1; pos++)
-						compByteOffset += positionalOffsets[pos];
-					break;
-				case VertexUsage::TEX2:
-					for (; pos < PTEX2; pos++)
-						compByteOffset += positionalOffsets[pos];
-					break;
-				case VertexUsage::TANGENTS:
-					for (; pos < PTANGENT; pos++)
-						compByteOffset += positionalOffsets[pos];
-					break;
-				}
-
-				currOut->vertexAttributes[currAttribute].byteoffset = compByteOffset;
-
-				needSeek = FileCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
-
-				if (needSeek)
-				{
-					FileCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
-				}
-
-				for (uint32_t vertComp = 0; vertComp < accessor->count; vertComp++)
-				{
-					char* outByte = byteAddressBuffer + (vertComp * vertexSize) + compByteOffset;
-
-					FileCursorRead(cursor, compSize, outByte);
-				}
-			}
-
-			accessor = &root->accessors[mesh->indexAccesor[prim]];
-
-			viewBuffer = root->binaryBufferLocationsPerView[accessor->bufferView];
-			viewBufferLength = root->byteLength[accessor->bufferView];
-			viewBufferOffset = root->byteOffset[accessor->bufferView];
-			bufferViewTarget = root->bufferViewTargets[accessor->bufferView];
-
-			byteAddressBuffer = (char*)currOut->indices;
-
-			needSeek = FileCursorCheckIfInRange(cursor, root->glbBufferOffset + viewBufferOffset);
-
-			if (needSeek)
-			{
-				FileCursorSeek(cursor, root->glbBufferOffset + viewBufferOffset);
-			}
-
-			for (uint32_t indexComp = 0; indexComp < accessor->count; indexComp++)
-			{
-				FileCursorRead(cursor, currOut->indexType, byteAddressBuffer + (indexComp * currOut->indexType));
-			}
-
-			currOut->materialCount = MAX(mesh->materialCount[prim], 1);
-
-			for (int mat = 0; mat < mesh->materialCount[prim]; mat++)
-			{
-				GLTFMaterial* material = &root->materials[mesh->materialIndices[prim][mat]];
-
-				currOut->materialComponentFlags[mat] = 0;
-
-				uint32_t gltfTexture = 0, currIndex = 0;
-
-				if (material->baseColorTextureIndex >= 0)
-				{
-					currIndex = currOut->textureCount++;
-
-					gltfTexture = root->textures[material->baseColorTextureIndex].sourceImageIndex;
-
-					currOut->textures[currIndex] = *root->images[gltfTexture].texturePath;
-					currOut->textureTypes[currIndex] = root->images[gltfTexture].imageType;
-					currOut->materialComponentFlags[mat] |= HAS_ALBEDO_MAP;
-				}
-
-				if (material->normalTextureIndex >= 0)
-				{
-					currIndex = currOut->textureCount++;
-
-					gltfTexture = root->textures[material->normalTextureIndex].sourceImageIndex;
-
-					currOut->textures[currIndex] = *root->images[gltfTexture].texturePath;
-					currOut->textureTypes[currIndex] = root->images[gltfTexture].imageType;
-					currOut->materialComponentFlags[mat] |= HAS_NORMAL_MAP;
-				}
-
-				currOut->albedoColor[mat] = material->albedoFactor;
-				currOut->emissiveColor[mat] = material->emissiveFactor;
-				currOut->specularColor[mat] = material->specularFactor;
-			}
-		}
-	}
-
-	return 0;
+LoadGLBRootArgs CreateLoadGLBRootArgs(GLTFRootLarge* root)
+{
+	return
+	{
+		(uint32_t)root->nodesCount,
+		(uint32_t)root->meshCount,
+		(uint32_t)root->accessorCount,
+		(uint32_t)root->bufferViewCount,
+		(uint32_t)root->materialCount,
+		(uint32_t)root->imageCount,
+		(uint32_t)root->textureCount,
+		root->glbBufferOffset,
+		root->meshes,
+		root->accessors,
+		root->binaryBufferLocationsPerView,
+		root->byteLength,
+		root->byteOffset,
+		root->bufferViewTargets,
+		root->materials,
+		root->images,
+		root->textures,
+		root->nodeTranslations
+	};
 }
 
 int LoadGLBData(FileCursor* cursor, uint32_t* glbBinaryOffset)
@@ -1667,21 +1468,28 @@ int WriteOutModelData(OSFileHandle* handle, ModelData* data)
 {
 	uint32_t totalSize = (offsetof(ModelData, hasVertexNormal) - offsetof(ModelData, vertexAttributes)) + sizeof(data->hasVertexNormal);
 
-	OSWriteFile(handle, totalSize, (char*)data);
+	int64_t ret = OSWriteFile(handle, totalSize, (char*)data);
 
-	for (uint32_t i = 0; i < data->textureCount; i++)
+	if (ret > 0)
 	{
-		OSWriteFile(handle, sizeof(int), (char*)&data->textures[i].charCount);
-		OSWriteFile(handle, data->textures[i].charCount, data->textures[i].stringData);
+		for (uint32_t i = 0; i < data->textureCount && ret > 0; i++)
+		{
+			ret = OSWriteFile(handle, sizeof(int), (char*)&data->textures[i].charCount);
+			ret = OSWriteFile(handle, data->textures[i].charCount, data->textures[i].stringData);
+		}
+
+
+		if (ret > 0)
+		{
+			size_t totalVertexSize = data->vertexCount * data->vertexSize;
+			size_t totalIndexSize = data->indexType * data->indexCount;
+
+			ret = OSWriteFile(handle, totalVertexSize, (char*)data->vertices);
+			ret = OSWriteFile(handle, totalIndexSize, (char*)data->indices);
+		}
 	}
 
-	uint32_t totalVertexSize = data->vertexCount * data->vertexSize;
-	uint32_t totalIndexSize = data->indexType * data->indexCount;
-
-	OSWriteFile(handle, totalVertexSize, (char*)data->vertices);
-	OSWriteFile(handle, totalIndexSize, (char*)data->indices);
-
-	return 0;
+	return (ret > 0) ? 0 : -1;
 }
 
 int WriteOutModelDataHeader(OSFileHandle* handle, uint32_t count)
@@ -1690,9 +1498,9 @@ int WriteOutModelDataHeader(OSFileHandle* handle, uint32_t count)
 
 	header.meshCount = count;
 
-	OSWriteFile(handle, sizeof(ModelDataFileHeader), (char*)&header);
+	int64_t ret = OSWriteFile(handle, sizeof(ModelDataFileHeader), (char*)&header);
 
-	return 0;
+	return (ret > 0) ? 0 : -1;
 }
 
 int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelData** modelData, int* meshCount)

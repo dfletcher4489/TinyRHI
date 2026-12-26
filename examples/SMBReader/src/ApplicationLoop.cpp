@@ -1025,7 +1025,7 @@ void ApplicationLoop::Execute()
 		
 		//LoadGLB(STRING_VIEW_FROM_LITERAL("scene4.glb"));
 
-		LoadPreprocessedMesh(STRING_VIEW_FROM_LITERAL("scene4.mesh"));
+		LoadPreprocessedMesh(STRING_VIEW_FROM_LITERAL("testscene.mesh"));
 
 		LoadObject(mainInputString);
 
@@ -1710,11 +1710,14 @@ void LoadPreprocessedMesh(const StringView& file)
 
 	int meshCount = 0;
 
-	LoadModelDataFile(file, &GlobaScratchAllocator, &data, &meshCount);
+	int ret = LoadModelDataFile(file, &GlobaScratchAllocator, &data, &meshCount);
 
-	ProcessModelData(data, meshCount);
+	if (!ret && meshCount > 0)
+	{
+		ProcessModelData(data, meshCount);
 
-	mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created Preprocessed Mesh Objects"));
+		mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created Preprocessed Mesh Objects"));
+	}
 }
 
 void LoadGLB(const StringView& file)
@@ -1723,13 +1726,14 @@ void LoadGLB(const StringView& file)
 
 	int meshCount = 0;
 
-	LoadGLBModel(file, &GlobaScratchAllocator, &data, &meshCount);
+	int ret = LoadGLBModel(file, nullptr, &GlobaScratchAllocator, &data, &meshCount);
 
-	ProcessModelData(data, meshCount);
+	if (!ret && meshCount > 0)
+	{
+		ProcessModelData(data, meshCount);
 
-	mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created GLB Objects"));
-
-	return;
+		mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created GLB Objects"));
+	}
 }
 
 void CreateCornerWall(float width, float height, float xDiv, float yDiv)

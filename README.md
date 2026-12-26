@@ -178,7 +178,15 @@ Finish app level architecture
   - Create configurable and better text size in display.
   - Create text and widget clipping so they cutoff and don't overdraw.
   - Add interactivity and allow user input to highlighted widget and have bitfield for callbacks so CPU can perform action.
-- Write parser for GLTF/GLB to load in other scenes, possibly finish geometric SMB specs for Oddworld
+- Write parser for GLTF/GLB to load in other scenes, possibly finish geometric SMB specs for Oddworld (done)
+  - Wrote JSON parser. (done)
+  - Wrote GLB parser, easily extendable to gltf. (done)
+  - Wrote MeshPacker which takes gltf (and later others) are converts to proprietary model description. (done)
+  - Integrated into build system so meshes are compiled and delivered with build system. (done)
+  - GLTF full coverage and make it more correct than it is now.
+  - JSON parsing finished completely.
+  - Full robustness for JSON parser and GLTF loader.
+  - Load other open mesh standards to allow import. 
 
 
 ---

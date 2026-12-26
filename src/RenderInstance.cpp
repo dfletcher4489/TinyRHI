@@ -424,8 +424,6 @@ int RenderInstance::CreateAttachmentGraphsDescriptorResourceDesc(RenderDeviceInd
 
 		ImageUsageFlags usage = 0;
 
-		int sampHi = 1;
-
 		for (int j = 0; j < descriptor->graphsDescriptor.attachmentGraphsCount; j++)
 		{
 			AttachmentGraph* graph = &descriptor->graphsDescriptor.graphs[j];
@@ -460,7 +458,7 @@ int RenderInstance::CreateAttachmentGraphsDescriptorResourceDesc(RenderDeviceInd
 
 		int sampleCountHi = (resDesc->msaa ? (1 << (rhiDevice->container.relatedPhysDeviceInfo->maxMSAALevels)) : 1);
 
-		sampHi = RENDER_MIN(RENDER_MAX(sampleCountHi, sampHi), MAX_SAMPLE_COUNT);
+		sampleCountHi = RENDER_MIN(sampleCountHi, MAX_SAMPLE_COUNT);
 
 		currResource->usage = usage;
 		currResource->sampLo = sampleCountLo;
@@ -1281,7 +1279,8 @@ RenderShaderGraphIndex RenderInstance::CreateShaderGraphInstance(RenderDeviceInd
 
 	if (success)
 	{
-		DestroyShaderGraph(shaderGraphIndex);	
+		DestroyShaderGraph(shaderGraphIndex);
+		return {};
 	}
 
 	return shaderGraphIndex;
@@ -2040,6 +2039,8 @@ void RenderInstance::UploadDescriptorsUpdates(CommandRecorder* recorder)
 	}
 
 	UpdateDriverShaderResourceSet(recorder->device, creator, previousBuffer);
+
+	FreeFromStorageAllocator(creator);
 }
 
 void RenderInstance::UploadImageMemoryTransfers(CommandRecorder* recorder)

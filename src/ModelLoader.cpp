@@ -210,7 +210,14 @@ int LoadGLBModel(StringView fileName, GLTFRootLarge* root, Allocator* scratchAll
 			break;
 		}
 		case GLB_BINARY_CHUNK:
-			returnCode = LoadGLBData(&cursor, &root->glbBufferOffset);
+			if (root)
+			{
+				returnCode = LoadGLBData(&cursor, &root->glbBufferOffset);
+			}
+			else
+			{
+				returnCode = LoadGLBData(&cursor, &smroot->glbBufferOffset);
+			}
 			break;
 		default:
 			goto cleanup;
@@ -224,24 +231,29 @@ int LoadGLBModel(StringView fileName, GLTFRootLarge* root, Allocator* scratchAll
 		binaryCount -= currentHeader.chunkLength;
 	}
 
-	returnCode = 0;
-
-	outPtr = (ModelData*)scratchAllocator->Allocate(sizeof(ModelData) * root->meshCount);
-
-	if (root->glbBufferOffset)
+	if (root)
 	{
-		if (root)
+		outPtr = (ModelData*)scratchAllocator->Allocate(sizeof(ModelData) * root->meshCount);
+
+		if (root->glbBufferOffset)
 		{
 			returnCode = LoadGLBMeshes(&cursor, outPtr, CreateLoadGLBRootArgs(root), scratchAllocator);
-		}
-		else
-		{
-			returnCode = LoadGLBMeshes(&cursor, outPtr, CreateLoadGLBRootArgs(smroot), scratchAllocator);
+
+			*meshCount = root->meshCount;
 		}
 	}
+	else
+	{
+		outPtr = (ModelData*)scratchAllocator->Allocate(sizeof(ModelData) * smroot->meshCount);
 
-	*meshCount = root->meshCount;
+		if (smroot->glbBufferOffset)
+		{
+			returnCode = LoadGLBMeshes(&cursor, outPtr, CreateLoadGLBRootArgs(smroot), scratchAllocator);
 
+			*meshCount = smroot->meshCount;
+		}
+	}
+	
 	*modelData = outPtr;
 
 cleanup:
@@ -1327,7 +1339,7 @@ int ReadMaterials(const JSONIterator& head, int* materialCount, GLTFMaterial* ma
 					}
 					case jsonhash("baseColorFactor"):
 					{
-						JSONIterator color = objIter.CreateJSONIteratorArrayChild();
+						JSONIterator color = pbrIter.CreateJSONIteratorArrayChild();
 
 						for (int compIter = 0; compIter < color.headChildCount; compIter++)
 						{
@@ -1526,7 +1538,7 @@ int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelDat
 
 	const uint32_t totalMeshLoadSize = (offsetof(ModelData, textures) - offsetof(ModelData, vertexAttributes));
 
-	if (header.code = 0xADEEDADA)
+	if (header.code == 0xADEEDADA)
 	{
 		*meshCount = header.meshCount;
 

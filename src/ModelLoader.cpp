@@ -490,27 +490,29 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs&
 
 		currOut->translation = root.nodeTranslations[mesh->nodeIndex];
 
-		currOut->vertexCount = 0;
-
-		currOut->modelComponentFlags = 0;
-
 		currOut->textureCount = 0;
+
+		currOut->renderbaleCount = mesh->primitiveCount;
 
 		for (uint32_t prim = 0; prim < mesh->primitiveCount; prim++)
 		{
 			accessorIndex = mesh->indexAccesor[prim];
 
-			currOut->indexType =
+			currOut->indexType[prim] =
 				(root.accessors[accessorIndex].format == ComponentFormatType::R32_UINT ? 4 :
 					root.accessors[accessorIndex].format == ComponentFormatType::R16_UINT ? 2 : 0);
 
-			currOut->indexCount = root.accessors[accessorIndex].count;
+			currOut->indexCount[prim] = root.accessors[accessorIndex].count;
 
-			currOut->hasVertexNormal = false;
+			currOut->hasVertexNormal[prim] = false;
 
-			currOut->albedoColor[0] = Vector4f(1.0, 1.0, 1.0, 1.0);
-			currOut->specularColor[0] = Vector4f(.0, .0, .0, 1.0);
-			currOut->emissiveColor[0] = Vector4f(.0, .0, .0, 1.0);
+			currOut->vertexCount[prim] = 0;
+
+			currOut->modelComponentFlags[prim] = 0;
+
+			currOut->albedoColor[prim][0] = Vector4f(1.0, 1.0, 1.0, 1.0);
+			currOut->specularColor[prim][0] = Vector4f(.0, .0, .0, 1.0);
+			currOut->emissiveColor[prim][0] = Vector4f(.0, .0, .0, 1.0);
 
 			meshAttributeCount = mesh->attributeCount[prim];
 
@@ -520,13 +522,13 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs&
 
 			for (currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
 			{
-				currOut->vertexAttributes[currAttribute].vertexusage = mesh->inputUsages[prim][currAttribute];
+				currOut->vertexAttributes[prim][currAttribute].vertexusage = mesh->inputUsages[prim][currAttribute];
 
 				accessorIndex = mesh->accesors[prim][currAttribute];
 
 				accessor = &root.accessors[accessorIndex];
 
-				currOut->vertexAttributes[currAttribute].format = accessor->format;
+				currOut->vertexAttributes[prim][currAttribute].format = accessor->format;
 
 				if (mesh->inputUsages[prim][currAttribute] == VertexUsage::POSITION)
 				{
@@ -557,53 +559,53 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs&
 					positionalOffsets[PPOSITION] = compSize;
 					if (compSize == 12)
 					{
-						currOut->modelComponentFlags |= POSITION3;
+						currOut->modelComponentFlags[prim] |= POSITION3;
 					}
 					else if (compSize == 16)
 					{
-						currOut->modelComponentFlags |= POSITION4;
+						currOut->modelComponentFlags[prim] |= POSITION4;
 					}
 					break;
 				case VertexUsage::NORMAL:
 					positionalOffsets[PNORMAL] = compSize;
-					currOut->modelComponentFlags |= NORMAL;
-					currOut->hasVertexNormal = true;
+					currOut->modelComponentFlags[prim] |= NORMAL;
+					currOut->hasVertexNormal[prim] = true;
 					break;
 				case VertexUsage::TEX0:
 					positionalOffsets[PTEX0] = compSize;
-					currOut->modelComponentFlags |= TEXTURE0;
+					currOut->modelComponentFlags[prim] |= TEXTURE0;
 					break;
 				case VertexUsage::TEX1:
 					positionalOffsets[PTEX1] = compSize;
-					currOut->modelComponentFlags |= TEXTURE1;
+					currOut->modelComponentFlags[prim] |= TEXTURE1;
 					break;
 				case VertexUsage::TEX2:
 					positionalOffsets[PTEX2] = compSize;
-					currOut->modelComponentFlags |= TEXTURE2;
+					currOut->modelComponentFlags[prim] |= TEXTURE2;
 					break;
 				case VertexUsage::TANGENTS:
 					positionalOffsets[PTANGENT] = compSize;
-					currOut->modelComponentFlags |= TANGENT;
+					currOut->modelComponentFlags[prim] |= TANGENT;
 					break;
 				}
 
-				if (currOut->vertexCount)
+				if (currOut->vertexCount[prim])
 				{
-					if (currOut->vertexCount != accessor->count)
+					if (currOut->vertexCount[prim] != accessor->count)
 					{
 						return -1;
 					}
 				}
 
-				currOut->vertexCount = accessor->count;
+				currOut->vertexCount[prim] = accessor->count;
 			}
 
-			currOut->vertexSize = vertexSize;
+			currOut->vertexSize[prim] = vertexSize;
 
-			currOut->vertices = scratch->Allocate(currOut->vertexSize * currOut->vertexCount);
-			currOut->indices = scratch->Allocate(currOut->indexType * currOut->indexCount);
+			currOut->vertices[prim] = scratch->Allocate(currOut->vertexSize[prim] * currOut->vertexCount[prim]);
+			currOut->indices[prim] = scratch->Allocate(currOut->indexType[prim] * currOut->indexCount[prim]);
 
-			byteAddressBuffer = (char*)currOut->vertices;
+			byteAddressBuffer = (char*)currOut->vertices[prim];
 
 			for (currAttribute = 0; currAttribute < meshAttributeCount; currAttribute++)
 			{
@@ -663,7 +665,7 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs&
 					break;
 				}
 
-				currOut->vertexAttributes[currAttribute].byteoffset = compByteOffset;
+				currOut->vertexAttributes[prim][currAttribute].byteoffset = compByteOffset;
 
 				needSeek = FileCursorCheckIfInRange(cursor, root.glbBufferOffset + viewBufferOffset);
 
@@ -687,7 +689,7 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs&
 			viewBufferOffset = root.byteOffset[accessor->bufferView];
 			bufferViewTarget = root.bufferViewTargets[accessor->bufferView];
 
-			byteAddressBuffer = (char*)currOut->indices;
+			byteAddressBuffer = (char*)currOut->indices[prim];
 
 			needSeek = FileCursorCheckIfInRange(cursor, root.glbBufferOffset + viewBufferOffset);
 
@@ -698,10 +700,10 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs&
 
 			for (uint32_t indexComp = 0; indexComp < accessor->count; indexComp++)
 			{
-				FileCursorRead(cursor, currOut->indexType, byteAddressBuffer + (indexComp * currOut->indexType));
+				FileCursorRead(cursor, currOut->indexType[prim], byteAddressBuffer + (indexComp * currOut->indexType[prim]));
 			}
 
-			currOut->materialCount = MAX(mesh->materialCount[prim], 1);
+			currOut->materialCount[prim] = MAX(mesh->materialCount[prim], 1);
 
 			for (int mat = 0; mat < mesh->materialCount[prim]; mat++)
 			{
@@ -733,9 +735,9 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs&
 					currOut->materialComponentFlags[mat] |= HAS_NORMAL_MAP;
 				}
 
-				currOut->albedoColor[mat] = material->albedoFactor;
-				currOut->emissiveColor[mat] = material->emissiveFactor;
-				currOut->specularColor[mat] = material->specularFactor;
+				currOut->albedoColor[prim][mat] = material->albedoFactor;
+				currOut->emissiveColor[prim][mat] = material->emissiveFactor;
+				currOut->specularColor[prim][mat] = material->specularFactor;
 			}
 		}
 	}
@@ -1466,26 +1468,28 @@ int ReadImages(const JSONIterator& head, int* imageCount, GLTFImage* images, int
 
 int WriteOutModelData(OSFileHandle* handle, ModelData* data)
 {
-	uint32_t totalSize = (offsetof(ModelData, hasVertexNormal) - offsetof(ModelData, vertexAttributes)) + sizeof(data->hasVertexNormal);
+	const uint32_t totalMeshLoadSize = (offsetof(ModelData, textures) - offsetof(ModelData, vertexAttributes));
 
-	int64_t ret = OSWriteFile(handle, totalSize, (char*)data);
+	int64_t ret = OSWriteFile(handle, totalMeshLoadSize, (char*)data);
 
 	if (ret > 0)
 	{
 		for (uint32_t i = 0; i < data->textureCount && ret > 0; i++)
 		{
-			ret = OSWriteFile(handle, sizeof(int), (char*)&data->textures[i].charCount);
+			ret = OSWriteFile(handle, sizeof(int32_t), (char*)&data->textures[i].charCount);
 			ret = OSWriteFile(handle, data->textures[i].charCount, data->textures[i].stringData);
 		}
 
-
 		if (ret > 0)
 		{
-			size_t totalVertexSize = data->vertexCount * data->vertexSize;
-			size_t totalIndexSize = data->indexType * data->indexCount;
+			for (int j = 0; j < data->renderbaleCount; j++)
+			{
+				size_t totalVertexSize = data->vertexCount[j] * data->vertexSize[j];
+				size_t totalIndexSize = data->indexType[j] * data->indexCount[j];
 
-			ret = OSWriteFile(handle, totalVertexSize, (char*)data->vertices);
-			ret = OSWriteFile(handle, totalIndexSize, (char*)data->indices);
+				ret = OSWriteFile(handle, totalVertexSize, (char*)data->vertices[j]);
+				ret = OSWriteFile(handle, totalIndexSize, (char*)data->indices[j]);
+			}
 		}
 	}
 
@@ -1520,7 +1524,7 @@ int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelDat
 
 	int ret = -1;
 
-	const uint32_t totalMeshLoadSize = (offsetof(ModelData, hasVertexNormal) - offsetof(ModelData, vertexAttributes)) + sizeof(modelData[0]->hasVertexNormal);
+	const uint32_t totalMeshLoadSize = (offsetof(ModelData, textures) - offsetof(ModelData, vertexAttributes));
 
 	if (header.code = 0xADEEDADA)
 	{
@@ -1547,14 +1551,17 @@ int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelDat
 				data[i].textures[j].stringData = strData;
 			}
 
-			size_t verticesSize = data[i].vertexSize * data[i].vertexCount;
-			size_t indicesSize = data[i].indexType * data[i].indexCount;
+			for (int j = 0; j < data[i].renderbaleCount; j++)
+			{
+				size_t verticesSize = data[i].vertexSize[j] * data[i].vertexCount[j];
+				size_t indicesSize = data[i].indexType[j] * data[i].indexCount[j];
 
-			data[i].vertices = scratchAllocator->Allocate(verticesSize);
-			data[i].indices = scratchAllocator->Allocate(indicesSize);
+				data[i].vertices[j] = scratchAllocator->Allocate(verticesSize);
+				data[i].indices[j] = scratchAllocator->Allocate(indicesSize);
 
-			OSReadFile(&handle, verticesSize, (char*)data[i].vertices);
-			OSReadFile(&handle, indicesSize, (char*)data[i].indices);
+				OSReadFile(&handle, verticesSize, (char*)data[i].vertices[j]);
+				OSReadFile(&handle, indicesSize, (char*)data[i].indices[j]);
+			}
 		}
 
 		*modelData = data;

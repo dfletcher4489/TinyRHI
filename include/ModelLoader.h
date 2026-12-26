@@ -11,6 +11,7 @@
 #define MAX_MODEL_VERTEX_INPUT_DESCRIPTIONS 16
 #define MAX_MATERIALS 8
 #define MAX_MODEL_MATERIAL_TEXTURES MAX_MATERIALS * 2
+#define MAX_SUB_RENDERABLE_TYPES 8 
 
 enum MaterialComponentFlags
 {
@@ -20,25 +21,26 @@ enum MaterialComponentFlags
 
 struct ModelData
 {
-	VertexInputDescription vertexAttributes[MAX_MODEL_VERTEX_INPUT_DESCRIPTIONS];
+	VertexInputDescription vertexAttributes[MAX_SUB_RENDERABLE_TYPES][MAX_MODEL_VERTEX_INPUT_DESCRIPTIONS];
 	TextureIOType textureTypes[MAX_MODEL_MATERIAL_TEXTURES];
-	uint32_t indexCount;
-	uint32_t indexType;
-	uint32_t vertexCount;
-	uint32_t vertexSize;
+	uint32_t indexCount[MAX_SUB_RENDERABLE_TYPES];
+	uint32_t indexType[MAX_SUB_RENDERABLE_TYPES];
+	uint32_t vertexCount[MAX_SUB_RENDERABLE_TYPES];
+	uint32_t vertexSize[MAX_SUB_RENDERABLE_TYPES];
 	AxisBox aabb;
 	Vector3f translation;
 	uint32_t textureCount;
-	uint32_t materialCount;
-	uint32_t modelComponentFlags;
+	uint32_t renderbaleCount;
+	uint32_t materialCount[MAX_SUB_RENDERABLE_TYPES];
+	uint32_t modelComponentFlags[MAX_SUB_RENDERABLE_TYPES];
 	uint32_t materialComponentFlags[MAX_MATERIALS];
-	Vector4f albedoColor[MAX_MATERIALS];
-	Vector4f emissiveColor[MAX_MATERIALS];
-	Vector4f specularColor[MAX_MATERIALS];
-	uint32_t hasVertexNormal;
+	Vector4f albedoColor[MAX_SUB_RENDERABLE_TYPES][MAX_MATERIALS];
+	Vector4f emissiveColor[MAX_SUB_RENDERABLE_TYPES][MAX_MATERIALS];
+	Vector4f specularColor[MAX_SUB_RENDERABLE_TYPES][MAX_MATERIALS];
+	uint32_t hasVertexNormal[MAX_SUB_RENDERABLE_TYPES];
 	StringView textures[MAX_MODEL_MATERIAL_TEXTURES];
-	void* vertices;
-	void* indices;
+	void* vertices[MAX_SUB_RENDERABLE_TYPES];
+	void* indices[MAX_SUB_RENDERABLE_TYPES];
 };
 
 struct ModelDataFileHeader
@@ -75,7 +77,7 @@ struct ModelDataFileHeader
 
 #define MAX_GLTF_PER_PRIMITIVE_VERTEX_ATTRIBUTES 8
 #define MAX_GLTF_PER_MESH_MATERIALS 8
-#define MAX_GLTF_PER_MESH_PRIMITIVES 8
+#define MAX_GLTF_PER_MESH_PRIMITIVES MAX_SUB_RENDERABLE_TYPES
 
 #define GLTF_JSON_FLOAT_CHECK_LB 1.0e-9
 #define GLTF_JSON_FLOAT_CHECK_UB 1.0e9

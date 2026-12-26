@@ -25,6 +25,7 @@ file(GLOB GLOBAL_PIPELINE_LAYOUTS "${CMAKE_CURRENT_SOURCE_DIR}/pipelineLayout/*.
 file(GLOB GLOBAL_ATTACHMENT_LAYOUTS "${CMAKE_CURRENT_SOURCE_DIR}/attachmentdescriptions/*.adf")
 
 add_executable(${PROJECT_NAME} ${APP_SOURCES} ${APP_HEADERS} ${GLOBAL_SHADERS} ${GLOBAL_PIPELINE_LAYOUTS} ${GLOBAL_ATTACHMENT_LAYOUTS})
+add_dependencies(${PROJECT_NAME} MeshPacker)
 
 target_include_directories (${PROJECT_NAME} PRIVATE ${APP_INCLUDES})
 target_link_libraries(${PROJECT_NAME} PRIVATE Core)
@@ -82,7 +83,20 @@ if (WIN32)
         COMMENT "Running shader compile"
     )
 
+    add_custom_command(
+        TARGET ${PROJECT_NAME}    
+        PRE_BUILD
+        COMMAND cmd /c "assetpacker.bat" "${CMAKE_SOURCE_DIR}/tooloutput/MeshPacker/MeshPacker.exe"
+        VERBATIM
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        DEPENDS MeshPacker
+        COMMENT "Running asset packer"
+    )
+
 endif()
+
+
+
 
 add_custom_command(
 TARGET ${PROJECT_NAME}    

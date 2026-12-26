@@ -52,6 +52,7 @@ bld/
 platform/linux/include/xdg-*
 platform/linux/src/wayland_gen/
 
+*.mesh
 *.*old
 
 # Visual Studio 2015/2017 cache/options directory

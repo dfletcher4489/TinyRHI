@@ -51,8 +51,6 @@ static void PopFromFrameStack(JSONFrame* stack, int& stackPtr);
 static void PushOnFrameStack(JSONFrame* stack, int& stackPtr, JSONObject* obj, bool isArray, bool isKey, bool isObject);
 static JSONObject* AllocateEmptyJSONObject(Allocator* scratch);
 
-
-
 JSONToken* JSONParseFile(FileCursor* cursor, uint32_t jsonSize, Allocator* scratch, int* errorCode)
 {
 	int cursorReadErr = 0;
@@ -433,6 +431,22 @@ void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONToken* element)
 			{
 				element->numericType.i *= -1;
 			}
+
+			if (fsm->parsingExponent)
+			{
+				element->type = FLOAT_TYPE;
+
+				element->numericType.f = (double)element->numericType.i;
+
+				if (fsm->isNegativeExponent)
+				{
+					element->numericType.f /= pow(10, (double)fsm->exponent);
+				}
+				else
+				{
+					element->numericType.f *= pow(10, (double)fsm->exponent);
+				}
+			}
 		}
 		else if (element->type & FLOAT_TYPE)
 		{
@@ -441,6 +455,18 @@ void JSONParseCreateNumber(JSONParseCreateNumberFSM* fsm, JSONToken* element)
 			if (fsm->isNegative)
 			{
 				element->numericType.f *= -1.0;
+			}
+			
+			if (fsm->parsingExponent)
+			{
+				if (fsm->isNegativeExponent)
+				{
+					element->numericType.f /= pow(10, (double)fsm->exponent);
+				}
+				else
+				{
+					element->numericType.f *= pow(10, (double)fsm->exponent);
+				}
 			}
 		}
 
@@ -768,7 +794,7 @@ bool JSONIterator::AdvanceIterator()
 	return (current != nullptr);
 }
 
-uint64_t JSONIterator::GetIntegerType() const
+int64_t JSONIterator::GetIntegerType() const
 {
 	if (current)
 	{

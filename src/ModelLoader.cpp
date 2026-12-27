@@ -112,6 +112,7 @@ static ReadGLBParsedJSONArgs CreateReadGLBParsedJSONArgs(GLTFRootLarge* root);
 static ReadGLBParsedJSONArgs CreateReadGLBParsedJSONArgs(GLTFRootSmall* root);
 static int LoadGLBData(FileCursor* cursor, uint32_t* glbBinaryOffset);
 static int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs& root, Allocator* scratch);
+static int LoadGLBMeshInstances(ModelInstanceData* node, int nodeCount, const GLTFNodesArgs& args);
 
 static int ReadGLBParsedJSON(JSONObject* head, const ReadGLBParsedJSONArgs& args);
 
@@ -126,7 +127,11 @@ static int ReadMaterials(const JSONIterator& head, int* materialCount, GLTFMater
 static int ReadTextures(const JSONIterator& head, int* textureCount, GLTFTexture* textures, int maxTextures);
 static int ReadImages(const JSONIterator& head, int* imageCount, GLTFImage* images, int maxImages);
 
-int LoadGLBModel(StringView fileName, GLTFRootLarge* root, Allocator* scratchAllocator, ModelData** modelData, int* meshCount)
+int LoadGLBModel(
+	StringView fileName,
+	GLTFRootLarge* root, Allocator* scratchAllocator,
+	ModelData** modelData, int* meshCount,
+	ModelInstanceData** instData, int* instCount)
 {
 	int returnCode = -1;
 
@@ -233,24 +238,54 @@ int LoadGLBModel(StringView fileName, GLTFRootLarge* root, Allocator* scratchAll
 
 	if (root)
 	{
-		outPtr = (ModelData*)scratchAllocator->Allocate(sizeof(ModelData) * root->meshCount);
-
 		if (root->glbBufferOffset)
 		{
+			outPtr = (ModelData*)scratchAllocator->Allocate(sizeof(ModelData) * root->meshCount);
+
+			*instData = (ModelInstanceData*)scratchAllocator->Allocate(sizeof(ModelInstanceData) * root->nodesCount);
+
+			int meshNodeCount = LoadGLBMeshInstances(*instData, root->nodesCount,
+				{
+					MAX_GLTF_TOTAL_NODES_LARGE,
+					MAX_GLTF_MESHES_LARGE,
+					root->nodeNames,
+					root->nodeType,
+					root->nodeAccessorIndex,
+					root->nodeTranslations,
+					root->meshes
+				});
+
 			returnCode = LoadGLBMeshes(&cursor, outPtr, CreateLoadGLBRootArgs(root), scratchAllocator);
 
 			*meshCount = root->meshCount;
+
+			*instCount = meshNodeCount;
 		}
 	}
 	else
 	{
-		outPtr = (ModelData*)scratchAllocator->Allocate(sizeof(ModelData) * smroot->meshCount);
-
 		if (smroot->glbBufferOffset)
 		{
+			outPtr = (ModelData*)scratchAllocator->Allocate(sizeof(ModelData) * smroot->meshCount);
+
+			*instData = (ModelInstanceData*)scratchAllocator->Allocate(sizeof(ModelInstanceData) * smroot->nodesCount);
+
+			int meshNodeCount = LoadGLBMeshInstances(*instData, root->nodesCount,
+				{
+					MAX_GLTF_TOTAL_NODES_SMALL,
+					MAX_GLTF_MESHES_SMALL,
+					smroot->nodeNames,
+					smroot->nodeType,
+					smroot->nodeAccessorIndex,
+					smroot->nodeTranslations,
+					smroot->meshes
+				});
+
 			returnCode = LoadGLBMeshes(&cursor, outPtr, CreateLoadGLBRootArgs(smroot), scratchAllocator);
 
 			*meshCount = smroot->meshCount;
+
+			*instCount = meshNodeCount;
 		}
 	}
 	
@@ -475,6 +510,25 @@ ReadGLBParsedJSONArgs CreateReadGLBParsedJSONArgs(GLTFRootLarge* root)
 	};
 }
 
+int LoadGLBMeshInstances(ModelInstanceData* node, int nodesCount, const GLTFNodesArgs& args)
+{
+	int meshNodeCount = 0;
+
+	for (int i = 0; i < nodesCount; i++)
+	{
+		if (args.nodeType[i] == MESH)
+		{
+			int meshIndex = meshNodeCount++;
+
+			node[meshIndex].meshInstanceIndex = args.nodeAccessorIndex[i];
+
+			node[meshIndex].translation = args.nodeTranslations[i];
+		}
+	}
+
+	return meshNodeCount;
+}
+
 int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs& root, Allocator* scratch)
 {
 	uint32_t meshCount = root.meshCount;
@@ -500,11 +554,12 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs&
 
 		ModelData* currOut = &outData[i];
 
-		currOut->translation = root.nodeTranslations[mesh->nodeIndex];
-
 		currOut->textureCount = 0;
 
 		currOut->renderbaleCount = mesh->primitiveCount;
+
+		currOut->aabb.max = Vector4f(-99999.0f, -99999.0f, -99999.0f, 1.0);
+		currOut->aabb.min = Vector4f(99999.0f, 99999.0f, 99999.0f, 1.0);
 
 		for (uint32_t prim = 0; prim < mesh->primitiveCount; prim++)
 		{
@@ -544,8 +599,13 @@ int LoadGLBMeshes(FileCursor* cursor, ModelData* outData, const LoadGLBRootArgs&
 
 				if (mesh->inputUsages[prim][currAttribute] == VertexUsage::POSITION)
 				{
-					currOut->aabb.max = accessor->max;
-					currOut->aabb.min = accessor->min;
+					currOut->aabb.max.x = MAX(accessor->max.x, currOut->aabb.max.x);
+					currOut->aabb.max.y = MAX(accessor->max.y, currOut->aabb.max.y);
+					currOut->aabb.max.z = MAX(accessor->max.z, currOut->aabb.max.z);
+
+					currOut->aabb.min.x = MIN(accessor->min.x, currOut->aabb.min.x);
+					currOut->aabb.min.y = MIN(accessor->min.y, currOut->aabb.min.y);
+					currOut->aabb.min.z = MIN(accessor->min.z, currOut->aabb.min.z);
 				}
 
 				uint32_t compSize = 0;
@@ -878,12 +938,10 @@ int ReadNodes(const JSONIterator& head, int* nodeCount, const GLTFNodesArgs& arg
 			{
 			case jsonhash("mesh"):
 			{
-				uint64_t val = objIter.GetIntegerType();
+				int64_t val = objIter.GetIntegerType();
 
 				args.nodeType[node] = MESH;
 				args.nodeAccessorIndex[node] = val;
-				args.meshes[val].nodeIndex = node;
-
 				break;
 			}
 			case jsonhash("name"):
@@ -991,6 +1049,15 @@ int ReadMeshes(const JSONIterator& head, int* meshesCount, GLTFMesh* meshes, int
 								case jsonhash("TANGENT"):
 									meshes[mesh].inputUsages[prim][attr] = VertexUsage::TANGENTS;
 									break;
+								case jsonhash("COLOR_0"):
+									meshes[mesh].inputUsages[prim][attr] = VertexUsage::COLOR0;
+									break;
+								case jsonhash("WEIGHTS_0"):
+									meshes[mesh].inputUsages[prim][attr] = VertexUsage::WEIGHTS;
+									break;
+								case jsonhash("JOINTS_0"):
+									meshes[mesh].inputUsages[prim][attr] = VertexUsage::BONES;
+									break;
 								}
 
 								meshes[mesh].accesors[prim][attr] = attrIndex;
@@ -1064,17 +1131,50 @@ int ReadAccessors(const JSONIterator& head, int* accessorCount, GLTFAccessorData
 				{
 				case jsonhash("VEC4"):
 				{
-					accessors[accessor].format = ComponentFormatType::R32G32B32A32_SFLOAT;
+					if (accessors[accessor].componentFormatStride == 5126)
+					{
+						accessors[accessor].format = ComponentFormatType::R32G32B32A32_SFLOAT;
+					}
+					else if (accessors[accessor].componentFormatStride == 5123)
+					{
+
+					}
+					else if (accessors[accessor].componentFormatStride == 5125)
+					{
+
+					}
 					break;
 				}
 				case jsonhash("VEC3"):
 				{
-					accessors[accessor].format = ComponentFormatType::R32G32B32_SFLOAT;
+					if (accessors[accessor].componentFormatStride == 5126)
+					{
+						accessors[accessor].format = ComponentFormatType::R32G32B32_SFLOAT;
+					}
+					else if (accessors[accessor].componentFormatStride == 5123)
+					{
+
+					}
+					else if (accessors[accessor].componentFormatStride == 5125)
+					{
+
+					}
 					break;
 				}
 				case jsonhash("VEC2"):
 				{
-					accessors[accessor].format = ComponentFormatType::R32G32_SFLOAT;
+					if (accessors[accessor].componentFormatStride == 5126)
+					{
+						accessors[accessor].format = ComponentFormatType::R32G32_SFLOAT;
+					}
+					else if (accessors[accessor].componentFormatStride == 5123)
+					{
+
+					}
+					else if (accessors[accessor].componentFormatStride == 5125)
+					{
+
+					}
 					break;
 				}
 				case jsonhash("SCALAR"):
@@ -1508,18 +1608,27 @@ int WriteOutModelData(OSFileHandle* handle, ModelData* data)
 	return (ret > 0) ? 0 : -1;
 }
 
-int WriteOutModelDataHeader(OSFileHandle* handle, uint32_t count)
+
+int WriteOutModelInstanceData(OSFileHandle* handle, ModelInstanceData* data)
+{
+	int64_t ret = OSWriteFile(handle, sizeof(ModelInstanceData), (char*)data);
+
+	return (ret > 0) ? 0 : -1;
+}
+
+int WriteOutModelDataHeader(OSFileHandle* handle, uint32_t meshCount, uint32_t nodeCount)
 {
 	ModelDataFileHeader header{};
 
-	header.meshCount = count;
+	header.meshCount = meshCount;
+	header.nodeCount = nodeCount;
 
 	int64_t ret = OSWriteFile(handle, sizeof(ModelDataFileHeader), (char*)&header);
 
 	return (ret > 0) ? 0 : -1;
 }
 
-int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelData** modelData, int* meshCount)
+int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelData** modelData, int* meshCount, ModelInstanceData** instData, int* instCount)
 {
 	OSFileHandle handle;
 
@@ -1542,7 +1651,16 @@ int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelDat
 	{
 		*meshCount = header.meshCount;
 
+		*instCount = header.nodeCount;
+
 		ModelData* data = (ModelData*)scratchAllocator->CAllocate(sizeof(ModelData) * header.meshCount);
+
+		ModelInstanceData* lInstData = (ModelInstanceData*)scratchAllocator->CAllocate(sizeof(ModelInstanceData) * header.nodeCount);
+
+		for (int i = 0; i < header.nodeCount; i++)
+		{
+			OSReadFile(&handle,sizeof(ModelInstanceData), (char*)&lInstData[i]);
+		}
 
 		for (int i = 0; i < header.meshCount; i++)
 		{
@@ -1577,6 +1695,8 @@ int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelDat
 		}
 
 		*modelData = data;
+
+		*instData = lInstData;
 
 		ret = 0;
 	}

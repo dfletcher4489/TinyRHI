@@ -790,7 +790,7 @@ static int ReturnSMBArena(int arenaIndex);
 static void LoadObject(const StringView& file);
 static void LoadGLB(const StringView& file);
 static void LoadPreprocessedMesh(const StringView& file);
-static void ProcessModelData(ModelData* data, int meshCount);
+static void ProcessModelData(ModelData* data, ModelInstanceData* instData, int meshCount, int nodeCount);
 static void LoadThreadedWrapper(StringView& file);
 static int FindWords(const char* words, int charCount);
 static int CreateTexturePools();
@@ -1333,6 +1333,8 @@ void ApplicationLoop::Execute()
 				{
 					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(smdpd.shadowMapPipeline, currentFrameGraphIndex, 0, 0);
 
+					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(smdpd.shadowMapTrisPipeline, currentFrameGraphIndex, 0, 0);
+
 					GlobalRenderer::gRenderInstance.AddPipelineToRPGraphicsQueue(smdpd.fullScreenPipeline, currentFrameGraphIndex, 1, 0);
 				}
 
@@ -1548,42 +1550,40 @@ ImageMemoryIndex GetPoolIndexByFormat(ImageFormat format, DeviceSlabAllocator** 
 	return ret;
 }
 
-void ProcessModelData(ModelData* data, int meshCount)
+void ProcessModelData(ModelData* data, ModelInstanceData* instData, int meshCount, int nodeCount)
 {
+	struct InternalGeometryMeshAllocation
+	{
+		int geomDetailsIndex;
+		int meshGPUIndex;
+		int materialRangeIndices[MAX_SUB_RENDERABLE_TYPES];
+		int blendRangeIndices[MAX_SUB_RENDERABLE_TYPES];
+	};
+
+	InternalGeometryMeshAllocation* allocatedMeshes = (InternalGeometryMeshAllocation*)GlobaScratchAllocator.Allocate(sizeof(InternalGeometryMeshAllocation) * meshCount);
+
 	for (int i = 0; i < meshCount; i++)
 	{
-		Matrix4f meshTranslate = Identity4f();
-
-		meshTranslate.axes.translate = { data[i].translation.x, data[i].translation.y, data[i].translation.z, 1.0 };
-
 		int geomDetailsIndex = AllocateGPUGeometryDetails(1);
-
-		int geomRenderableCPUDataIndex = AllocateCPUGeometryInstances(1);
-
-		int gpuGeomRenderable = AllocateGPUGeometryInstances(1);
 
 		int meshGPUIndex = AllocateGPUMeshDetails(data[i].renderbaleCount);
 
 		int meshCPUIndex = AllocateCPUMeshDetails(data[i].renderbaleCount);
 
-		int gpuMeshRendrables = AllocateGPUMeshRenderable(data[i].renderbaleCount);
-
-		int cpuMeshRenderable = AllocateCPUMeshRenderable(data[i].renderbaleCount);
-
 		if (geomDetailsIndex < 0 ||
 			meshGPUIndex < 0 ||
-			meshCPUIndex < 0 ||
-			geomRenderableCPUDataIndex < 0 ||
-			gpuGeomRenderable < 0 ||
-			gpuMeshRendrables < 0 ||
-			cpuMeshRenderable < 0)
+			meshCPUIndex < 0
+			)
 		{
-			mainAppLogger.AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("Cannot Geometry and Renderable poll indices"));
+			mainAppLogger.AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("Cannot Create Geometry and Mesh descriptor indices"));
 			mainAppLogger.ProcessMessage();
 			return;
 		}
 
 		CreateGPUGeometryDetails(geomDetailsIndex, data[i].aabb);
+
+		allocatedMeshes[i].geomDetailsIndex = geomDetailsIndex;
+		allocatedMeshes[i].meshGPUIndex = meshGPUIndex;
 
 		for (int j = 0; j < data[i].renderbaleCount; j++)
 		{
@@ -1627,13 +1627,15 @@ void ProcessModelData(ModelData* data, int meshCount)
 
 			int blendRangesIndex = DEFAULT_GPU_ITEM_ARRAY_INDEX;
 
-			std::array<int, 5> materialIndices{};
+			std::array<int, MAX_MATERIALS> materialIndices{};
+			std::array<int, MAX_MATERIALS> blendDetails{};
+
+			int blendDetailCount = 0;
 
 			for (int mat = 0; mat < data[i].materialCount[j]; mat++)
 			{
 				int materialFlag = 0, textureCount = 0, textureStart = -1;
 
-				std::array<int, 5> blendDetails{};
 				std::array<int, 5> textureCoordinates{};
 				std::array<int, 5> textureImageIndices{};
 
@@ -1643,15 +1645,11 @@ void ProcessModelData(ModelData* data, int meshCount)
 
 					int texture = Read2DImageFromFile(data[i].textures[textureIter], data[i].textureTypes[textureIter]);
 
-					int currBlendDetail = textureCount++;
+					int currTex = textureCount++;
 
-					textureImageIndices[currBlendDetail] = texture;
+					textureImageIndices[currTex] = texture;
 
-					textureCoordinates[currBlendDetail] = 0;
-
-					blendDetails[currBlendDetail] = AllocateGPUBlendDescriptions(1);
-
-					CreateBlendDetails(blendDetails[currBlendDetail], ConstantAlpha, 1.0f);
+					textureCoordinates[currTex] = 0;
 
 					textureIter++;
 				}
@@ -1662,15 +1660,11 @@ void ProcessModelData(ModelData* data, int meshCount)
 
 					int texture = Read2DImageFromFile(data[i].textures[textureIter], data[i].textureTypes[textureIter]);
 
-					int currBlendDetail = textureCount++;
+					int currTex = textureCount++;
 
-					textureImageIndices[currBlendDetail] = texture;
+					textureImageIndices[currTex] = texture;
 
-					textureCoordinates[currBlendDetail] = 0;
-
-					blendDetails[currBlendDetail] = AllocateGPUBlendDescriptions(1);
-
-					CreateBlendDetails(blendDetails[currBlendDetail], ConstantAlpha, 1.0f);
+					textureCoordinates[currTex] = 0;
 
 					textureIter++;
 				}
@@ -1681,13 +1675,15 @@ void ProcessModelData(ModelData* data, int meshCount)
 
 				if (textureCount)
 				{
-					blendRangesIndex = AllocateGPUBlendRanges(1);
-
 					textureStart = AllocateTextureRange(textureCount);
 
 					CreateTextureRange(textureStart, textureImageIndices.data(), textureCoordinates.data(), textureCount);
 
-					CreateBlendRange(blendRangesIndex, blendDetails.data(), textureCount);
+					int currBlendDetail = blendDetailCount++;
+
+					blendDetails[currBlendDetail] = AllocateGPUBlendDescriptions(1);
+
+					CreateBlendDetails(blendDetails[currBlendDetail], ConstantAlpha, 1.0f);
 				}
 
 				CreateMaterial(materialHandleIndex + mat, materialFlag, textureStart, textureCount, data[i].albedoColor[j][mat], data[i].specularColor[j][mat], 1.0, data[i].emissiveColor[j][mat]);
@@ -1695,20 +1691,62 @@ void ProcessModelData(ModelData* data, int meshCount)
 				materialIndices[mat] = materialHandleIndex + mat;
 			}
 
-			CreateMaterialRange(materialRangeIndex, data[i].materialCount[j], materialIndices.data());
+			if (blendDetailCount)
+			{
+				blendRangesIndex = AllocateGPUBlendRanges(1);
 
-			CreateRenderable(cpuMeshRenderable + j, gpuMeshRendrables + j, Identity4f(), gpuGeomRenderable, materialRangeIndex, 1, blendRangesIndex, meshGPUIndex + j, 1);
+				CreateBlendRange(blendRangesIndex, blendDetails.data(), blendDetailCount);
+			}
+			
+			allocatedMeshes[i].blendRangeIndices[j] = blendRangesIndex;
+
+			allocatedMeshes[i].materialRangeIndices[j] = materialRangeIndex;
+
+			CreateMaterialRange(materialRangeIndex, data[i].materialCount[j], materialIndices.data());
+		}
+	}
+
+	for (int i = 0; i < nodeCount; i++)
+	{
+		Matrix4f meshTranslate = Identity4f();
+
+		int meshIndex = instData[i].meshInstanceIndex;
+
+		meshTranslate.axes.translate = { instData[i].translation.x, instData[i].translation.y, instData[i].translation.z, 1.0 };
+
+		int geomRenderableCPUDataIndex = AllocateCPUGeometryInstances(1);
+
+		int gpuGeomRenderable = AllocateGPUGeometryInstances(1);
+
+		int gpuMeshRendrables = AllocateGPUMeshRenderable(data[meshIndex].renderbaleCount);
+
+		int cpuMeshRenderable = AllocateCPUMeshRenderable(data[meshIndex].renderbaleCount);
+
+		if (geomRenderableCPUDataIndex < 0 ||
+			gpuGeomRenderable < 0 ||
+			gpuMeshRendrables < 0 ||
+			cpuMeshRenderable < 0)
+		{
+			mainAppLogger.AddLogMessage(LOGERROR, STRING_VIEW_FROM_LITERAL("Cannot Create Geometry and Mesh Renderable indices"));
+			mainAppLogger.ProcessMessage();
+			return;
 		}
 
 		RenderableGeomCPUData* geomRendCPUData = renderablesGeomObjects.Get(geomRenderableCPUDataIndex);
 
 		geomRendCPUData->renderableMeshStart = gpuMeshRendrables;
 
-		geomRendCPUData->renderableMeshCount = data[i].renderbaleCount;
+		geomRendCPUData->renderableMeshCount = data[meshIndex].renderbaleCount;
 
 		geomRendCPUData->geomIndex = gpuGeomRenderable;
 
-		CreateGPUGeometryRenderable(gpuGeomRenderable, meshTranslate, geomDetailsIndex, geomRendCPUData->renderableMeshStart, geomRendCPUData->renderableMeshCount);
+		for (int j = 0; j < data[meshIndex].renderbaleCount; j++)
+		{
+			CreateRenderable(cpuMeshRenderable + j, gpuMeshRendrables + j, Identity4f(), gpuGeomRenderable, 
+				allocatedMeshes[meshIndex].materialRangeIndices[j], 1, allocatedMeshes[i].blendRangeIndices[j], allocatedMeshes[meshIndex].meshGPUIndex + j, 1);
+		}
+
+		CreateGPUGeometryRenderable(gpuGeomRenderable, meshTranslate, allocatedMeshes[meshIndex].geomDetailsIndex, geomRendCPUData->renderableMeshStart, geomRendCPUData->renderableMeshCount);
 	}
 }
 
@@ -1716,13 +1754,15 @@ void LoadPreprocessedMesh(const StringView& file)
 {
 	ModelData* data;
 
-	int meshCount = 0;
+	ModelInstanceData* instData;
 
-	int ret = LoadModelDataFile(file, &GlobaScratchAllocator, &data, &meshCount);
+	int meshCount = 0, nodeCount = 0;
+
+	int ret = LoadModelDataFile(file, &GlobaScratchAllocator, &data, &meshCount, &instData, &nodeCount);
 
 	if (!ret && meshCount > 0)
 	{
-		ProcessModelData(data, meshCount);
+		ProcessModelData(data, instData, meshCount, nodeCount);
 
 		mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created Preprocessed Mesh Objects"));
 	}
@@ -1732,13 +1772,15 @@ void LoadGLB(const StringView& file)
 {
 	ModelData* data;
 
-	int meshCount = 0;
+	ModelInstanceData* instData;
 
-	int ret = LoadGLBModel(file, nullptr, &GlobaScratchAllocator, &data, &meshCount);
+	int meshCount = 0, nodeCount = 0;
+
+	int ret = LoadGLBModel(file, nullptr, &GlobaScratchAllocator, &data, &meshCount, &instData, &nodeCount);
 
 	if (!ret && meshCount > 0)
 	{
-		ProcessModelData(data, meshCount);
+		ProcessModelData(data, instData, meshCount, nodeCount);
 
 		mainAppLogger.AddLogMessage(LOGINFO, STRING_VIEW_FROM_LITERAL("Created GLB Objects"));
 	}

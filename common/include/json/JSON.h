@@ -105,7 +105,7 @@ struct JSONIterator
 
 	bool AdvanceIterator();
 
-	uint64_t GetIntegerType() const;
+	int64_t GetIntegerType() const;
 	double GetFloatType() const;
 	double GetFloatType(double minAbsRange, double maxAbsRange) const;
 	StringView* GetStringViewType() const;

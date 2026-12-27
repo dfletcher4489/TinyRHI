@@ -77,13 +77,15 @@ int main(int argc, const char** argv)
                     {
                         ModelData* outPtr = nullptr;
 
-                        int modelCount = 0;
+                        ModelInstanceData* instData = nullptr;
+
+                        int modelCount = 0, instDataCount = 0;
 
                         int ret = -1;
 
                         if (strcmp(filesRequested[i].stringData + (filesRequested[i].charCount - 3), "glb") == 0 || strcmp(filesRequested[i].stringData + (filesRequested[i].charCount - 3), "GLB") == 0)
                         {
-                            ret = LoadGLBModel(filesRequested[i], &roots[i], &inputOutputAllocator, &outPtr, &modelCount);
+                            ret = LoadGLBModel(filesRequested[i], &roots[i], &inputOutputAllocator, &outPtr, &modelCount, &instData, &instDataCount);
                         }
 
                         if (!ret)
@@ -94,7 +96,12 @@ int main(int argc, const char** argv)
 
                             if (!ret)
                             {
-                                WriteOutModelDataHeader(&handle, modelCount);
+                                WriteOutModelDataHeader(&handle, modelCount, instDataCount);
+
+                                for (int j = 0; j < instDataCount; j++)
+                                {
+                                    WriteOutModelInstanceData(&handle, &instData[j]);
+                                }
 
                                 for (int j = 0; j < modelCount; j++)
                                 {

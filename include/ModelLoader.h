@@ -28,7 +28,6 @@ struct ModelData
 	uint32_t vertexCount[MAX_SUB_RENDERABLE_TYPES];
 	uint32_t vertexSize[MAX_SUB_RENDERABLE_TYPES];
 	AxisBox aabb;
-	Vector3f translation;
 	uint32_t textureCount;
 	uint32_t renderbaleCount;
 	uint32_t materialCount[MAX_SUB_RENDERABLE_TYPES];
@@ -43,10 +42,17 @@ struct ModelData
 	void* indices[MAX_SUB_RENDERABLE_TYPES];
 };
 
+struct ModelInstanceData
+{
+	uint32_t meshInstanceIndex;
+	Vector3f translation;
+};
+
 struct ModelDataFileHeader
 {
 	uint32_t code = 0xADEEDADA;
 	uint32_t meshCount;
+	uint32_t nodeCount;
 };
 
 #define GLB_MAGIC 1179937895 // "glTF"
@@ -130,7 +136,6 @@ struct GLTFMesh
 	int indexAccesor[MAX_GLTF_PER_MESH_PRIMITIVES];
 	int materialCount[MAX_GLTF_PER_MESH_PRIMITIVES];
 	int materialIndices[MAX_GLTF_PER_MESH_PRIMITIVES][MAX_GLTF_PER_MESH_MATERIALS];
-	int nodeIndex;
 	int primitiveCount;
 };
 
@@ -233,9 +238,14 @@ struct GLTFRootLarge
 };
 
 
-int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelData** modelData, int* meshCount);
-int LoadGLBModel(StringView fileName, GLTFRootLarge* root, Allocator* scratchAllocator, ModelData** modelData, int* meshCount);
+int LoadModelDataFile(StringView fileName, Allocator* scratchAllocator, ModelData** modelData, int* meshCount, ModelInstanceData** instData, int* instCount);
+int LoadGLBModel(
+	StringView fileName, 
+	GLTFRootLarge* root, Allocator* scratchAllocator, 
+	ModelData** modelData, int* meshCount, 
+	ModelInstanceData** instData, int* instCount);
 int WriteOutModelData(OSFileHandle* handle, ModelData* data);
-int WriteOutModelDataHeader(OSFileHandle* handle, uint32_t count);
+int WriteOutModelInstanceData(OSFileHandle* handle, ModelInstanceData* data);
+int WriteOutModelDataHeader(OSFileHandle* handle, uint32_t meshCount, uint32_t nodeCount);
 
 
